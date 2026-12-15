@@ -1,0 +1,240 @@
+import { CATEGORIES, REQUEST_STATUSES, ROLES, URGENCIES } from '@building-desk/shared';
+import { sql } from 'drizzle-orm';
+import {
+  bigserial,
+  boolean,
+  customType,
+  index,
+  integer,
+  jsonb,
+  pgEnum,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from 'drizzle-orm/pg-core';
+
+/** Case-insensitive text, so "Ana@x.com" and "ana@x.com" are the same account. */
+const citext = customType<{ data: string }>({ dataType: () => 'citext' });
+
+const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
+const updatedAt = () =>
+  timestamp('updated_at', { withTimezone: true })
+    .notNull()
+    .defaultNow()
+    .$onUpdate(() => new Date());
+
+export const roleEnum = pgEnum('role', ROLES);
+export const userStatusEnum = pgEnum('user_status', ['active', 'disabled']);
+export const requestStatusEnum = pgEnum('request_status', REQUEST_STATUSES);
+export const categoryEnum = pgEnum('category', CATEGORIES);
+export const urgencyEnum = pgEnum('urgency', URGENCIES);
+export const eventTypeEnum = pgEnum('request_event_type', [
+  'created',
+  'updated',
+  'assigned',
+  'status_changed',
+  'comment',
+  'attachment_added',
+  'marked_duplicate',
+]);
+export const eventVisibilityEnum = pgEnum('event_visibility', ['all', 'staff']);
+
+// Buildings and people -------------------------------------------------------
+
+export const buildings = pgTable('buildings', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  name: text('name').notNull(),
+  address: text('address').notNull(),
+  createdAt: createdAt(),
+});
+
+export const units = pgTable(
+  'units',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    buildingId: uuid('building_id')
+      .notNull()
+      .references(() => buildings.id, { onDelete: 'cascade' }),
+    label: text('label').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('units_building_label_uq').on(t.buildingId, t.label)],
+);
+
+export const users = pgTable('users', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  email: citext('email').notNull().unique(),
+  passwordHash: text('password_hash').notNull(),
+  name: text('name').notNull(),
+  phone: text('phone'),
+  role: roleEnum('role').notNull(),
+  status: userStatusEnum('status').notNull().default('active'),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+/** A tenant's home. Only one active tenancy per tenant. */
+export const tenancies = pgTable(
+  'tenancies',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    unitId: uuid('unit_id')
+      .notNull()
+      .references(() => units.id, { onDelete: 'restrict' }),
+    active: boolean('active').notNull().default(true),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('tenancies_one_active_per_user_uq').on(t.userId).where(sql`${t.active}`)],
+);
+
+/** Which buildings a technician or manager works in. */
+export const staffBuildings = pgTable(
+  'staff_buildings',
+  {
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    buildingId: uuid('building_id')
+      .notNull()
+      .references(() => buildings.id, { onDelete: 'cascade' }),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.buildingId] })],
+);
+
+export const invites = pgTable(
+  'invites',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    unitId: uuid('unit_id')
+      .notNull()
+      .references(() => units.id, { onDelete: 'cascade' }),
+    email: citext('email').notNull(),
+    name: text('name').notNull(),
+    phone: text('phone'),
+    /** SHA-256 of the one-time code. The code itself is shown once to the manager. */
+    codeHash: text('code_hash').notNull().unique(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    usedAt: timestamp('used_at', { withTimezone: true }),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    createdById: uuid('created_by_id')
+      .notNull()
+      .references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index('invites_email_idx').on(t.email)],
+);
+
+// Sessions -------------------------------------------------------------------
+
+/**
+ * Refresh tokens are opaque: "<id>.<secret>". Only a SHA-256 of the secret is stored.
+ * Every refresh rotates the token; presenting an already-rotated token revokes the whole family.
+ */
+export const refreshTokens = pgTable(
+  'refresh_tokens',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    familyId: uuid('family_id').notNull(),
+    tokenHash: text('token_hash').notNull(),
+    client: text('client', { enum: ['web', 'mobile'] }).notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    rotatedAt: timestamp('rotated_at', { withTimezone: true }),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('refresh_tokens_family_idx').on(t.familyId),
+    index('refresh_tokens_user_idx').on(t.userId),
+  ],
+);
+
+// Maintenance requests -------------------------------------------------------
+
+export const maintenanceRequests = pgTable(
+  'maintenance_requests',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    /** Human-friendly number, shown as "BD-1042". */
+    number: bigserial('number', { mode: 'number' }).notNull().unique(),
+    buildingId: uuid('building_id')
+      .notNull()
+      .references(() => buildings.id),
+    unitId: uuid('unit_id')
+      .notNull()
+      .references(() => units.id),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => users.id),
+    assigneeId: uuid('assignee_id').references(() => users.id),
+    title: text('title').notNull(),
+    description: text('description').notNull(),
+    location: text('location'),
+    category: categoryEnum('category').notNull(),
+    urgency: urgencyEnum('urgency').notNull(),
+    status: requestStatusEnum('status').notNull().default('open'),
+    duplicateOfId: uuid('duplicate_of_id'),
+    /** Client-generated key so a retried create never makes a second request. */
+    idempotencyKey: uuid('idempotency_key').notNull(),
+    /** SHA-256 of the create body, to detect a key reused for a different request. */
+    requestHash: text('request_hash').notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    resolvedAt: timestamp('resolved_at', { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex('requests_tenant_idempotency_uq').on(t.tenantId, t.idempotencyKey),
+    index('requests_building_status_idx').on(t.buildingId, t.status, t.createdAt),
+    index('requests_tenant_created_idx').on(t.tenantId, t.createdAt),
+    index('requests_assignee_status_idx').on(t.assigneeId, t.status),
+  ],
+);
+
+/** Audit log and timeline in one: every change to a request is an event. */
+export const requestEvents = pgTable(
+  'request_events',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    requestId: uuid('request_id')
+      .notNull()
+      .references(() => maintenanceRequests.id, { onDelete: 'cascade' }),
+    actorId: uuid('actor_id').references(() => users.id),
+    type: eventTypeEnum('type').notNull(),
+    visibility: eventVisibilityEnum('visibility').notNull().default('all'),
+    data: jsonb('data').$type<Record<string, unknown>>().notNull().default({}),
+    createdAt: createdAt(),
+  },
+  (t) => [index('request_events_request_idx').on(t.requestId, t.createdAt)],
+);
+
+export const attachments = pgTable(
+  'attachments',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    requestId: uuid('request_id')
+      .notNull()
+      .references(() => maintenanceRequests.id, { onDelete: 'cascade' }),
+    uploaderId: uuid('uploader_id')
+      .notNull()
+      .references(() => users.id),
+    storageKey: text('storage_key').notNull().unique(),
+    thumbnailKey: text('thumbnail_key').notNull(),
+    mimeType: text('mime_type').notNull(),
+    sizeBytes: integer('size_bytes').notNull(),
+    width: integer('width').notNull(),
+    height: integer('height').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('attachments_request_idx').on(t.requestId)],
+);
+
+export type DbUser = typeof users.$inferSelect;
+export type DbRequest = typeof maintenanceRequests.$inferSelect;
