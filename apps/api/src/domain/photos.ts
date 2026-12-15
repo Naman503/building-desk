@@ -4,7 +4,7 @@ import { and, count, eq } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import { attachments, requestEvents, maintenanceRequests as requests } from '../db/schema';
 import { processPhoto } from '../lib/images';
-import { conflict, notFound } from '../lib/problem';
+import { conflict, HttpError, notFound } from '../lib/problem';
 import type { PhotoStore } from '../storage/photo-store';
 import type { AuthUser } from '../types';
 import { canAddPhotos, loadVisible } from './requests';
@@ -12,10 +12,36 @@ import { canAddPhotos, loadVisible } from './requests';
 const tooManyPhotos = () =>
   conflict('too_many_photos', `A request can have at most ${PHOTO_LIMITS.maxPerRequest} photos`);
 
+export type AddPhotoResult = { id: string; replayed: boolean };
+
+const keyReused = () =>
+  new HttpError(
+    422,
+    'idempotency_key_reused',
+    'This Idempotency-Key was already used for a photo on another request',
+  );
+
+/** The photo this user already uploaded with this key, if any. */
+async function findByKey(db: Db, user: AuthUser, requestId: string, key: string) {
+  const [row] = await db
+    .select({ id: attachments.id, requestId: attachments.requestId })
+    .from(attachments)
+    .where(and(eq(attachments.uploaderId, user.id), eq(attachments.idempotencyKey, key)));
+  if (!row) return null;
+  if (row.requestId !== requestId) throw keyReused();
+  return { id: row.id, replayed: true };
+}
+
+/** Thrown inside the transaction to roll it back when a same-key upload won the race. */
+class LostRace extends Error {}
+
 /**
  * Adds a photo to a request the user can see. The bytes are cleaned and stored first; the
  * database row is written in a transaction that locks the request, so two uploads at once can
  * never go past the limit. If the row cannot be written, the stored objects are removed again.
+ *
+ * With an idempotency key, a retried upload returns the photo stored the first time, even
+ * when that photo was the last one allowed. Keys are scoped to the uploader, like report keys.
  */
 export async function addPhoto(
   db: Db,
@@ -23,8 +49,13 @@ export async function addPhoto(
   user: AuthUser,
   requestId: string,
   input: Uint8Array,
-) {
+  idempotencyKey?: string,
+): Promise<AddPhotoResult> {
   const current = await loadVisible(db, user, requestId);
+  if (idempotencyKey) {
+    const earlier = await findByKey(db, user, requestId, idempotencyKey);
+    if (earlier) return earlier;
+  }
   const [existing] = await db
     .select({ n: count() })
     .from(attachments)
@@ -59,17 +90,23 @@ export async function addPhoto(
       }
       if ((again?.n ?? 0) >= PHOTO_LIMITS.maxPerRequest) throw tooManyPhotos();
 
-      await tx.insert(attachments).values({
-        id,
-        requestId,
-        uploaderId: user.id,
-        storageKey,
-        thumbnailKey,
-        mimeType: 'image/jpeg',
-        sizeBytes: photo.full.bytes.byteLength,
-        width: photo.full.width,
-        height: photo.full.height,
-      });
+      const inserted = await tx
+        .insert(attachments)
+        .values({
+          id,
+          requestId,
+          uploaderId: user.id,
+          storageKey,
+          thumbnailKey,
+          mimeType: 'image/jpeg',
+          sizeBytes: photo.full.bytes.byteLength,
+          width: photo.full.width,
+          height: photo.full.height,
+          idempotencyKey,
+        })
+        .onConflictDoNothing({ target: [attachments.uploaderId, attachments.idempotencyKey] })
+        .returning({ id: attachments.id });
+      if (inserted.length === 0) throw new LostRace();
       await tx.insert(requestEvents).values({
         requestId,
         actorId: user.id,
@@ -81,9 +118,13 @@ export async function addPhoto(
     });
   } catch (err) {
     await Promise.allSettled([store.delete(storageKey), store.delete(thumbnailKey)]);
+    if (err instanceof LostRace && idempotencyKey) {
+      const earlier = await findByKey(db, user, requestId, idempotencyKey);
+      if (earlier) return earlier;
+    }
     throw err;
   }
-  return id;
+  return { id, replayed: false };
 }
 
 /** A photo's bytes, after checking the user can see the request it belongs to. */

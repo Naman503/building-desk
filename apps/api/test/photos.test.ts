@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { PHOTO_LIMITS } from '@building-desk/shared';
 import sharp from 'sharp';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -25,17 +26,25 @@ async function upload(
   bytes: Uint8Array,
   name = 'photo.jpg',
   type = 'image/jpeg',
+  idempotencyKey?: string,
 ) {
   const form = new FormData();
   form.append('file', new File([new Uint8Array(bytes)], name, { type }));
+  const headers: Record<string, string> = {};
+  if (token) headers.authorization = `Bearer ${token}`;
+  if (idempotencyKey) headers['idempotency-key'] = idempotencyKey;
   const res = await ctx.app.request(`/v1/requests/${requestId}/attachments`, {
     method: 'POST',
-    headers: token ? { authorization: `Bearer ${token}` } : {},
+    headers,
     body: form,
   });
   const text = await res.text();
-  // biome-ignore lint/suspicious/noExplicitAny: asserted field by field
-  return { status: res.status, json: (text ? JSON.parse(text) : null) as any };
+  return {
+    status: res.status,
+    replayed: res.headers.get('idempotent-replayed') === 'true',
+    // biome-ignore lint/suspicious/noExplicitAny: asserted field by field
+    json: (text ? JSON.parse(text) : null) as any,
+  };
 }
 
 async function fetchPhoto(requestId: string, attachmentId: string, token?: string, size = 'full') {
@@ -160,6 +169,63 @@ describe('adding photos', () => {
     const res = await upload(ids[1003], ben, await phonePhoto());
     expect(res.status).toBe(409);
     expect(res.json.code).toBe('request_closed');
+  });
+});
+
+describe('retried uploads', () => {
+  const withKey = async (requestId: string, key: string) =>
+    upload(requestId, await token('ana'), await phonePhoto(), 'photo.jpg', 'image/jpeg', key);
+
+  it('stores a photo once however often it is retried with the same key', async () => {
+    const key = randomUUID();
+    const first = await withKey(ids[1001], key);
+    const again = await withKey(ids[1001], key);
+    expect(first.status).toBe(201);
+    expect(again.status).toBe(200);
+    expect(again.replayed).toBe(true);
+    expect(again.json.attachments).toHaveLength(1);
+    expect(again.json.attachments[0].id).toBe(first.json.attachments[0].id);
+    expect(ctx.photos.objects.size).toBe(2);
+  });
+
+  it('replays the last photo allowed instead of refusing it as one too many', async () => {
+    const keys = Array.from({ length: PHOTO_LIMITS.maxPerRequest }, () => randomUUID());
+    for (const key of keys) expect((await withKey(ids[1001], key)).status).toBe(201);
+    const retry = await withKey(ids[1001], keys.at(-1) as string);
+    expect(retry.status).toBe(200);
+    expect((await withKey(ids[1001], randomUUID())).status).toBe(409);
+  });
+
+  it('stores one photo when retries with the same key race', async () => {
+    const key = randomUUID();
+    const results = await Promise.all([1, 2, 3].map(() => withKey(ids[1001], key)));
+    expect(results.map((r) => r.status).sort()).toEqual([200, 200, 201]);
+    const ids_ = new Set(results.map((r) => r.json.attachments[0].id));
+    expect(ids_.size).toBe(1);
+    expect(ctx.photos.objects.size).toBe(2);
+  });
+
+  it('refuses a key already used for a photo on another request', async () => {
+    const key = randomUUID();
+    expect((await withKey(ids[1001], key)).status).toBe(201);
+    const other = await withKey(ids[1002], key);
+    expect(other.status).toBe(422);
+    expect(other.json.code).toBe('idempotency_key_reused');
+  });
+
+  it('keeps keys apart per uploader', async () => {
+    const key = randomUUID();
+    expect((await withKey(ids[1001], key)).status).toBe(201);
+    const tom = await upload(
+      ids[1001],
+      await token('tom'),
+      await phonePhoto(),
+      'p.jpg',
+      'image/jpeg',
+      key,
+    );
+    expect(tom.status).toBe(201);
+    expect(tom.json.attachments).toHaveLength(2);
   });
 });
 

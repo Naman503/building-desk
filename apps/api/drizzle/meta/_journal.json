@@ -29,6 +29,13 @@
       "when": 1797360024701,
       "tag": "0003_notify_request_events",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797363462379,
+      "tag": "0004_attachment_idempotency_key",
+      "breakpoints": true
     }
   ]
 }

@@ -15,10 +15,15 @@ const uploadRoute = createRoute({
   path: '/requests/{id}/attachments',
   tags: ['Photos'],
   summary: 'Add a photo to a request',
-  description: `JPEG, PNG or WebP, at most ${PHOTO_LIMITS.maxBytes / 1024 / 1024} MB, ${PHOTO_LIMITS.maxPerRequest} per request. The type is detected from the bytes; the stored copy is re-encoded as JPEG with all metadata (including GPS) removed.`,
+  description:
+    `JPEG, PNG or WebP, at most ${PHOTO_LIMITS.maxBytes / 1024 / 1024} MB, ${PHOTO_LIMITS.maxPerRequest} per request. The type is detected from the bytes; the stored copy is re-encoded as JPEG with all metadata (including GPS) removed. ` +
+    'With an `Idempotency-Key`, a retry returns the photo stored the first time with 200 and `Idempotent-Replayed: true`.',
   ...secured,
   request: {
     params: z.object({ id: z.uuid() }),
+    headers: z.object({
+      'idempotency-key': z.uuid().optional().describe('Client-generated UUID, one per photo'),
+    }),
     body: {
       required: true,
       content: {
@@ -33,11 +38,15 @@ const uploadRoute = createRoute({
     },
   },
   responses: {
+    200: {
+      description: 'Replayed: this photo was already stored with this key',
+      content: { 'application/json': { schema: requestDetailSchema } },
+    },
     201: {
       description: 'The request, now with the photo',
       content: { 'application/json': { schema: requestDetailSchema } },
     },
-    ...problemResponses(400, 401, 404, 409, 413, 415, 429),
+    ...problemResponses(400, 401, 404, 409, 413, 415, 422, 429),
   },
 });
 
@@ -72,8 +81,21 @@ export function photoRoutes() {
     const user = c.get('user');
     const { id } = c.req.valid('param');
     const { file } = c.req.valid('form');
-    await addPhoto(db, photos, user, id, new Uint8Array(await file.arrayBuffer()));
-    return c.json(await getRequestDetail(db, user, id), 201);
+    const key = c.req.valid('header')['idempotency-key'];
+    const result = await addPhoto(
+      db,
+      photos,
+      user,
+      id,
+      new Uint8Array(await file.arrayBuffer()),
+      key,
+    );
+    const detail = await getRequestDetail(db, user, id);
+    if (result.replayed) {
+      c.header('Idempotent-Replayed', 'true');
+      return c.json(detail, 200);
+    }
+    return c.json(detail, 201);
   });
 
   app.openapi(getRoute, async (c) => {

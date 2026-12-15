@@ -246,9 +246,14 @@ export const attachments = pgTable(
     sizeBytes: integer('size_bytes').notNull(),
     width: integer('width').notNull(),
     height: integer('height').notNull(),
+    /** Client-generated, so a retried upload (e.g. from the offline outbox) is stored once. */
+    idempotencyKey: uuid('idempotency_key'),
     createdAt: createdAt(),
   },
-  (t) => [index('attachments_request_idx').on(t.requestId)],
+  (t) => [
+    index('attachments_request_idx').on(t.requestId),
+    uniqueIndex('attachments_uploader_key_uq').on(t.uploaderId, t.idempotencyKey),
+  ],
 );
 
 export type DbUser = typeof users.$inferSelect;
