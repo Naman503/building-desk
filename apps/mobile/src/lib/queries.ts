@@ -63,8 +63,9 @@ export function useCreateRequest() {
         body,
         headers: { 'idempotency-key': idempotencyKey },
       }),
-    retry: (count, err) => count < 3 && (err as { isNetwork?: boolean }).isNetwork === true,
-    retryDelay: (attempt) => 1000 * 2 ** attempt,
+    // No automatic retries: a report that cannot be sent goes to the offline outbox, which
+    // retries it with the same key.
+    retry: false,
     onSuccess: (detail) => {
       qc.setQueryData(keys.detail(detail.id), detail);
       qc.invalidateQueries({ queryKey: ['requests', 'list'] });

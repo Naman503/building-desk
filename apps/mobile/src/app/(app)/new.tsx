@@ -7,6 +7,7 @@ import {
   URGENCY_LABELS,
   type Urgency,
 } from '@building-desk/shared';
+import NetInfo from '@react-native-community/netinfo';
 import * as Crypto from 'expo-crypto';
 import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
@@ -22,6 +23,7 @@ import {
 } from 'react-native';
 import { Button, styles } from '../../components/ui';
 import { ApiError } from '../../lib/api';
+import { useOutbox } from '../../lib/offline';
 import { useCreateRequest } from '../../lib/queries';
 import { colors, urgencyColor } from '../../lib/theme';
 
@@ -73,6 +75,7 @@ function Chip({
 export default function NewRequestScreen() {
   const router = useRouter();
   const create = useCreateRequest();
+  const outbox = useOutbox();
   // One key per draft: every retry of this form reuses it, so the server creates at most one request.
   const [idempotencyKey] = useState(() => Crypto.randomUUID());
   const [title, setTitle] = useState('');
@@ -82,7 +85,14 @@ export default function NewRequestScreen() {
   const [urgency, setUrgency] = useState<Urgency>('medium');
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
 
-  function submit() {
+  /** No connection: keep the report on the phone; it sends itself when the phone is back online. */
+  function saveForLater(body: Parameters<typeof outbox.add>[1]) {
+    outbox.add(idempotencyKey, body);
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+    router.dismiss();
+  }
+
+  async function submit() {
     const parsed = createRequestBodySchema.safeParse({
       title,
       description,
@@ -100,6 +110,11 @@ export default function NewRequestScreen() {
       return;
     }
     setErrors({});
+    const net = await NetInfo.fetch();
+    if (net.isConnected === false && outbox.ready) {
+      saveForLater(parsed.data);
+      return;
+    }
     create.mutate(
       { body: parsed.data, idempotencyKey },
       {
@@ -109,6 +124,10 @@ export default function NewRequestScreen() {
           router.push({ pathname: '/requests/[id]', params: { id: detail.id } });
         },
         onError: (err) => {
+          if (err instanceof ApiError && err.isNetwork && outbox.ready) {
+            saveForLater(parsed.data);
+            return;
+          }
           if (err instanceof ApiError && err.fieldErrors.length > 0) {
             const next: Partial<Record<Field, string>> = {};
             for (const e of err.fieldErrors) next[e.path as Field] ??= e.message;

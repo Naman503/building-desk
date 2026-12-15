@@ -1,0 +1,112 @@
+import type { RequestDetail } from '@building-desk/shared';
+import NetInfo from '@react-native-community/netinfo';
+import { useQueryClient } from '@tanstack/react-query';
+import * as Crypto from 'expo-crypto';
+import * as SecureStore from 'expo-secure-store';
+import {
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+  useSyncExternalStore,
+} from 'react';
+import { AppState } from 'react-native';
+import { createMMKV } from 'react-native-mmkv';
+import { api } from './api';
+import { useAuth, useUser } from './auth';
+import { createOutbox, type Outbox, type OutboxItem } from './outbox';
+
+const KEY_NAME = 'bd.outboxKey';
+
+/**
+ * Drafts hold the tenant's own words about their home, so the store is encrypted with a
+ * random key that lives in the Keychain/Keystore, not next to the data.
+ */
+async function openOutbox(): Promise<Outbox> {
+  const options = { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY };
+  let key = await SecureStore.getItemAsync(KEY_NAME, options);
+  if (!key) {
+    const bytes = Crypto.getRandomBytes(16);
+    key = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+    await SecureStore.setItemAsync(KEY_NAME, key, options);
+  }
+  return createOutbox(
+    createMMKV({ id: 'building-desk.outbox', encryptionKey: key, encryptionType: 'AES-256' }),
+  );
+}
+
+let opening: Promise<Outbox> | null = null;
+const getOutbox = () => {
+  opening ??= openOutbox();
+  return opening;
+};
+
+const send = (item: OutboxItem) =>
+  api<RequestDetail>('/requests', {
+    method: 'POST',
+    body: item.body,
+    headers: { 'idempotency-key': item.key },
+  });
+
+type OutboxContext = { outbox: Outbox | null; flush: () => Promise<void> };
+const Context = createContext<OutboxContext>({ outbox: null, flush: async () => {} });
+
+/** Sends saved reports when the app starts, comes back to the foreground or goes back online. */
+export function OutboxProvider({ children }: { children: ReactNode }) {
+  const userId = useAuth().user?.id ?? null;
+  const queryClient = useQueryClient();
+  const [outbox, setOutbox] = useState<Outbox | null>(null);
+
+  useEffect(() => {
+    getOutbox().then(setOutbox, () => setOutbox(null));
+  }, []);
+
+  const flush = useCallback(async () => {
+    if (!outbox || !userId) return;
+    const sent = await outbox.flush(userId, send);
+    if (sent > 0) queryClient.invalidateQueries({ queryKey: ['requests', 'list'] });
+  }, [outbox, userId, queryClient]);
+
+  useEffect(() => {
+    if (!outbox || !userId) return;
+    void flush();
+    const net = NetInfo.addEventListener((state) => {
+      if (state.isConnected && state.isInternetReachable !== false) void flush();
+    });
+    const app = AppState.addEventListener('change', (s) => {
+      if (s === 'active') void flush();
+    });
+    return () => {
+      net();
+      app.remove();
+    };
+  }, [outbox, userId, flush]);
+
+  return <Context.Provider value={{ outbox, flush }}>{children}</Context.Provider>;
+}
+
+const EMPTY: OutboxItem[] = [];
+
+/** The signed-in tenant's saved reports and actions on them. */
+export function useOutbox() {
+  const user = useUser();
+  const { outbox, flush } = useContext(Context);
+  const items = useSyncExternalStore(
+    (cb) => outbox?.subscribe(cb) ?? (() => {}),
+    () => outbox?.read(user.id) ?? EMPTY,
+  );
+  return {
+    items,
+    ready: outbox !== null,
+    add: (key: string, body: OutboxItem['body']) => outbox?.add(user.id, key, body),
+    discard: (key: string) => outbox?.discard(user.id, key),
+    retry: (key: string) => {
+      outbox?.retry(user.id, key);
+      void flush();
+    },
+    sendNow: flush,
+    clear: () => outbox?.clear(user.id),
+  };
+}

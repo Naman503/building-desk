@@ -5,6 +5,8 @@ import { FlatList, Pressable, RefreshControl, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button, CenterMessage, Loading, StatusPill } from '../../components/ui';
 import { timeAgo } from '../../lib/format';
+import { useOutbox } from '../../lib/offline';
+import type { OutboxItem } from '../../lib/outbox';
 import { useMyRequests } from '../../lib/queries';
 import { colors, urgencyColor } from '../../lib/theme';
 
@@ -44,12 +46,54 @@ function RequestRow({ item }: { item: RequestSummary }) {
   );
 }
 
+/** A report saved on the phone that has not reached the building team yet. */
+function OutboxRow({ item, outbox }: { item: OutboxItem; outbox: ReturnType<typeof useOutbox> }) {
+  const failed = item.status === 'failed';
+  return (
+    <View
+      style={{
+        backgroundColor: failed ? '#FBEDEC' : '#FBF3DC',
+        borderRadius: 14,
+        borderWidth: 1,
+        borderColor: failed ? '#E8B4AF' : '#EBD596',
+        padding: 16,
+        gap: 6,
+      }}
+      accessibilityLabel={`${item.body.title}, ${failed ? 'could not be sent' : 'waiting to send'}`}
+    >
+      <Text style={{ fontSize: 17, fontWeight: '600', color: colors.ink }} numberOfLines={2}>
+        {item.body.title}
+      </Text>
+      <Text style={{ fontSize: 14, color: failed ? colors.alarm : '#7A5B00' }}>
+        {failed
+          ? `Not sent: ${item.error ?? 'the building team could not accept it'}`
+          : 'Waiting to send. It goes out by itself when you are back online.'}
+      </Text>
+      <View style={{ flexDirection: 'row', gap: 16, marginTop: 4 }}>
+        <Pressable
+          accessibilityRole="button"
+          hitSlop={8}
+          onPress={() => (failed ? outbox.retry(item.key) : void outbox.sendNow())}
+        >
+          <Text style={{ color: colors.teal, fontSize: 15, fontWeight: '600' }}>
+            {failed ? 'Try again' : 'Send now'}
+          </Text>
+        </Pressable>
+        <Pressable accessibilityRole="button" hitSlop={8} onPress={() => outbox.discard(item.key)}>
+          <Text style={{ color: colors.alarm, fontSize: 15 }}>Discard</Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
 export default function MyRequestsScreen() {
   const [scope, setScope] = useState<'active' | 'all'>('active');
   const query = useMyRequests(scope);
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const items = query.data?.pages.flatMap((p) => p.items) ?? [];
+  const outbox = useOutbox();
 
   return (
     <View style={{ flex: 1 }}>
@@ -79,39 +123,44 @@ export default function MyRequestsScreen() {
         }
         onEndReached={() => query.hasNextPage && !query.isFetchingNextPage && query.fetchNextPage()}
         ListHeaderComponent={
-          <View
-            style={{
-              flexDirection: 'row',
-              backgroundColor: '#E8EBF0',
-              borderRadius: 10,
-              padding: 3,
-              marginBottom: 6,
-            }}
-          >
-            {SCOPES.map((s) => (
-              <Pressable
-                key={s.key}
-                onPress={() => setScope(s.key)}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: scope === s.key }}
-                style={{
-                  flex: 1,
-                  paddingVertical: 8,
-                  borderRadius: 8,
-                  alignItems: 'center',
-                  backgroundColor: scope === s.key ? colors.panel : 'transparent',
-                }}
-              >
-                <Text
+          <View style={{ gap: 10 }}>
+            <View
+              style={{
+                flexDirection: 'row',
+                backgroundColor: '#E8EBF0',
+                borderRadius: 10,
+                padding: 3,
+                marginBottom: 6,
+              }}
+            >
+              {SCOPES.map((s) => (
+                <Pressable
+                  key={s.key}
+                  onPress={() => setScope(s.key)}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: scope === s.key }}
                   style={{
-                    fontSize: 15,
-                    fontWeight: '600',
-                    color: scope === s.key ? colors.ink : colors.muted,
+                    flex: 1,
+                    paddingVertical: 8,
+                    borderRadius: 8,
+                    alignItems: 'center',
+                    backgroundColor: scope === s.key ? colors.panel : 'transparent',
                   }}
                 >
-                  {s.label}
-                </Text>
-              </Pressable>
+                  <Text
+                    style={{
+                      fontSize: 15,
+                      fontWeight: '600',
+                      color: scope === s.key ? colors.ink : colors.muted,
+                    }}
+                  >
+                    {s.label}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+            {outbox.items.map((item) => (
+              <OutboxRow key={item.key} item={item} outbox={outbox} />
             ))}
           </View>
         }
@@ -126,7 +175,7 @@ export default function MyRequestsScreen() {
                 <Button title="Try again" variant="secondary" onPress={() => query.refetch()} />
               }
             />
-          ) : (
+          ) : outbox.items.length > 0 ? undefined : (
             <CenterMessage
               title={scope === 'active' ? 'Nothing open right now' : 'No requests yet'}
               body="If something in your home needs fixing, report it and the building team will pick it up."

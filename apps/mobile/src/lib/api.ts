@@ -29,6 +29,9 @@ const secureOptions: SecureStore.SecureStoreOptions = {
 };
 
 let accessToken: string | null = null;
+
+/** The in-memory access token, for the live updates stream. */
+export const currentAccessToken = () => accessToken;
 let refreshing: Promise<TokenResponse | null> | null = null;
 type Listener = (session: TokenResponse | null) => void;
 const listeners = new Set<Listener>();

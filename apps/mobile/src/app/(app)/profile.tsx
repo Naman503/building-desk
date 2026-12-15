@@ -1,13 +1,34 @@
 import { useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { Alert, ScrollView, Text, View } from 'react-native';
 import { Button } from '../../components/ui';
 import { useAuth, useUser } from '../../lib/auth';
+import { useOutbox } from '../../lib/offline';
 import { colors } from '../../lib/theme';
 
 export default function ProfileScreen() {
   const user = useUser();
   const { signOut } = useAuth();
   const [busy, setBusy] = useState(false);
+  const outbox = useOutbox();
+
+  const doSignOut = async () => {
+    setBusy(true);
+    // Unsent reports are deleted with the session, so they never sit on a shared phone.
+    outbox.clear();
+    await signOut();
+  };
+  const confirmSignOut = () => {
+    const waiting = outbox.items.length;
+    if (waiting === 0) return void doSignOut();
+    Alert.alert(
+      'Delete unsent reports?',
+      `${waiting === 1 ? '1 report has' : `${waiting} reports have`} not been sent yet. Signing out deletes ${waiting === 1 ? 'it' : 'them'} from this phone.`,
+      [
+        { text: 'Stay signed in', style: 'cancel' },
+        { text: 'Sign out', style: 'destructive', onPress: () => void doSignOut() },
+      ],
+    );
+  };
 
   return (
     <ScrollView contentContainerStyle={{ padding: 20, gap: 24 }}>
@@ -29,15 +50,7 @@ export default function ProfileScreen() {
           </Text>
         ) : null}
       </View>
-      <Button
-        title="Sign out"
-        variant="danger"
-        busy={busy}
-        onPress={async () => {
-          setBusy(true);
-          await signOut();
-        }}
-      />
+      <Button title="Sign out" variant="danger" busy={busy} onPress={confirmSignOut} />
     </ScrollView>
   );
 }
