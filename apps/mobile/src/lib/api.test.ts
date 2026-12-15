@@ -153,3 +153,29 @@ test('a revoked session found at refresh also removes the stored profile', async
   expect(await refreshSession()).toBeNull();
   expect(await storedUser()).toBeNull();
 });
+
+test('a refresh still in flight when the tenant signs out does not sign them back in', async () => {
+  fetchMock.mockResolvedValueOnce(json(200, session(1)));
+  await signIn('ana@example.com', 'secret-password-1');
+
+  let answer: (res: Response) => void = () => {};
+  fetchMock.mockImplementationOnce(() => new Promise((r) => (answer = r)));
+  const refresh = refreshSession();
+  await new Promise((r) => setTimeout(r, 0));
+
+  fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+  await signOut();
+  answer(json(200, session(2)));
+
+  expect(await refresh).toBeNull();
+  expect(await storedUser()).toBeNull();
+  expect(await SecureStore.getItemAsync('bd.refreshToken')).toBeNull();
+});
+
+test('a token response that does not match the contract is refused', async () => {
+  fetchMock.mockResolvedValueOnce(json(200, { accessToken: 'x', user: { role: 'tenant' } }));
+  await expect(signIn('ana@example.com', 'secret-password-1')).rejects.toMatchObject({
+    code: 'invalid_response',
+  });
+  expect(await storedUser()).toBeNull();
+});

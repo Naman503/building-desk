@@ -1,7 +1,7 @@
 import type { User } from '@building-desk/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { createContext, type ReactNode, useContext, useEffect, useState } from 'react';
-import { ApiError, onSessionChange, refreshSession, signOut, storedUser } from './api';
+import { onSessionChange, refreshSession, signOut, storedUser } from './api';
 
 type AuthState =
   | { status: 'loading'; user: null }
@@ -22,12 +22,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         queryClient.clear();
       }
     });
-    refreshSession().catch(async (err) => {
+    refreshSession().catch(async () => {
       // The server could not be reached (offline, or a server error): open with the stored
-      // profile so cached screens and offline reports still work. Tokens refresh later.
+      // profile so the tenant can still queue reports. Tokens refresh on the next request.
       const user = await storedUser().catch(() => null);
       setState(user ? { status: 'signed-in', user } : { status: 'signed-out', user: null });
-      if (!(err instanceof ApiError)) throw err;
     });
     return unsubscribe;
   }, [queryClient]);

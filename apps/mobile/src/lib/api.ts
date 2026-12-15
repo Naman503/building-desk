@@ -1,4 +1,9 @@
-import { type TokenResponse, type User, userSchema } from '@building-desk/shared';
+import {
+  type TokenResponse,
+  tokenResponseSchema,
+  type User,
+  userSchema,
+} from '@building-desk/shared';
 import * as SecureStore from 'expo-secure-store';
 import { apiBaseUrl } from './config';
 
@@ -34,6 +39,11 @@ let accessToken: string | null = null;
 /** The in-memory access token, for the live updates stream. */
 export const currentAccessToken = () => accessToken;
 let refreshing: Promise<TokenResponse | null> | null = null;
+/**
+ * Bumped on every sign-in and sign-out. A refresh that was already in flight compares it before
+ * saving its result, so it can never sign a tenant back in after they signed out.
+ */
+let generation = 0;
 type Listener = (session: TokenResponse | null) => void;
 const listeners = new Set<Listener>();
 
@@ -59,8 +69,8 @@ async function setSession(session: TokenResponse | null) {
 
 /**
  * The profile saved at the last successful sign-in or refresh, if a session is still stored.
- * Lets the app open offline: the tenant sees cached screens and can queue reports, and the
- * tokens are refreshed on the first request that reaches the server.
+ * Lets the app open offline: the tenant can queue reports, and the tokens are refreshed on the
+ * first request that reaches the server.
  */
 export async function storedUser(): Promise<User | null> {
   const [token, raw] = await Promise.all([
@@ -108,7 +118,8 @@ async function authenticate(path: string, body: unknown) {
     body: JSON.stringify({ ...(body as object), client: 'mobile' }),
   });
   if (!res.ok) throw await parseError(res);
-  const session = (await res.json()) as TokenResponse;
+  const session = await readSession(res);
+  generation++;
   if (session.user.role !== 'tenant') {
     await request('/v1/auth/logout', {
       method: 'POST',
@@ -125,6 +136,15 @@ async function authenticate(path: string, body: unknown) {
   return session;
 }
 
+/** Token responses are checked, since the profile in them is stored and trusted offline. */
+async function readSession(res: Response): Promise<TokenResponse> {
+  const parsed = tokenResponseSchema.safeParse(await res.json().catch(() => null));
+  if (!parsed.success) {
+    throw new ApiError(res.status, 'invalid_response', 'Something went wrong. Try again.');
+  }
+  return parsed.data;
+}
+
 export const signIn = (email: string, password: string) =>
   authenticate('/v1/auth/login', { email, password });
 
@@ -137,6 +157,7 @@ export const acceptInvite = (code: string, email: string, password: string) =>
  */
 export function refreshSession(): Promise<TokenResponse | null> {
   refreshing ??= (async () => {
+    const started = generation;
     try {
       const stored = await SecureStore.getItemAsync(REFRESH_KEY, secureOptions);
       if (!stored) {
@@ -148,12 +169,16 @@ export function refreshSession(): Promise<TokenResponse | null> {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ refreshToken: stored }),
       });
+      if (started !== generation) return null;
       if (res.status === 401) {
+        // The session ended on the server. Reports saved offline stay encrypted on the device
+        // under this tenant's id and are sent after they sign in again.
         await setSession(null);
         return null;
       }
       if (!res.ok) throw await parseError(res);
-      const session = (await res.json()) as TokenResponse;
+      const session = await readSession(res);
+      if (started !== generation) return null;
       await setSession(session);
       return session;
     } finally {
@@ -164,6 +189,9 @@ export function refreshSession(): Promise<TokenResponse | null> {
 }
 
 export async function signOut() {
+  generation++;
+  // Logout revokes the whole session family, so even a token rotated by a refresh that was
+  // still in flight stops working.
   const stored = await SecureStore.getItemAsync(REFRESH_KEY, secureOptions);
   if (stored) {
     await request('/v1/auth/logout', {
