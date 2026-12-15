@@ -119,3 +119,48 @@ test('notifies subscribers and clears on sign-out', () => {
   expect(listener).toHaveBeenCalledTimes(2);
   expect(storage.data.size).toBe(0);
 });
+
+test('a report discarded while another is sending is never sent', async () => {
+  const outbox = createOutbox(memoryStorage());
+  outbox.add('ana', 'k1', body('First'));
+  outbox.add('ana', 'k2', body('Second'));
+  const sent: string[] = [];
+  const run = outbox.flush('ana', async (item) => {
+    sent.push(item.key);
+    if (item.key === 'k1') outbox.discard('ana', 'k2');
+    return ok();
+  });
+
+  expect(await run).toBe(1);
+  expect(sent).toEqual(['k1']);
+});
+
+test('clearing on sign-out stops a running flush before its next send', async () => {
+  const outbox = createOutbox(memoryStorage());
+  outbox.add('ana', 'k1', body('First'));
+  outbox.add('ana', 'k2', body('Second'));
+  const sent: string[] = [];
+  await outbox.flush('ana', async (item) => {
+    sent.push(item.key);
+    outbox.clear('ana');
+    return ok();
+  });
+
+  expect(sent).toEqual(['k1']);
+  expect(outbox.read('ana')).toEqual([]);
+});
+
+test("one tenant's flush does not swallow another tenant's", async () => {
+  const outbox = createOutbox(memoryStorage());
+  outbox.add('ana', 'a1', body('Ana'));
+  outbox.add('ben', 'b1', body('Ben'));
+  let release: () => void = () => {};
+  const anaRun = outbox.flush(
+    'ana',
+    () => new Promise((r) => (release = () => r({} as RequestDetail))),
+  );
+
+  expect(await outbox.flush('ben', ok)).toBe(1);
+  release();
+  expect(await anaRun).toBe(1);
+});

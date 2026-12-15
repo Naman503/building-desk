@@ -33,7 +33,9 @@ const isTemporary = (err: unknown) =>
 export function createOutbox(storage: OutboxStorage) {
   const listeners = new Set<() => void>();
   const cache = new Map<string, OutboxItem[]>();
-  let flushing: Promise<number> | null = null;
+  const flushing = new Map<string, Promise<number>>();
+  /** Bumped by clear(), so a flush that is running for that tenant stops before its next send. */
+  const epochs = new Map<string, number>();
 
   const storageKey = (userId: string) => `outbox.${userId}`;
 
@@ -88,19 +90,27 @@ export function createOutbox(storage: OutboxStorage) {
       );
     },
     clear(userId: string) {
+      epochs.set(userId, (epochs.get(userId) ?? 0) + 1);
       write(userId, []);
     },
     /**
      * Sends waiting reports oldest first, one at a time. Stops at the first temporary failure
-     * so order is kept; a refused report is marked failed and the rest continue.
-     * Returns how many were sent. Concurrent calls share one run.
+     * so order is kept; a refused report is marked failed and the rest continue. The list is
+     * read again before every send, so a report discarded meanwhile is never sent.
+     * Returns how many were sent. Concurrent calls for the same tenant share one run.
      */
     flush(userId: string, send: SendFn): Promise<number> {
-      flushing ??= (async () => {
+      const running = flushing.get(userId);
+      if (running) return running;
+      const epoch = epochs.get(userId) ?? 0;
+      const run = (async () => {
         let sent = 0;
+        const tried = new Set<string>();
         try {
-          for (const item of read(userId)) {
-            if (item.status !== 'waiting') continue;
+          while ((epochs.get(userId) ?? 0) === epoch) {
+            const item = read(userId).find((i) => i.status === 'waiting' && !tried.has(i.key));
+            if (!item) break;
+            tried.add(item.key);
             try {
               await send(item);
               write(
@@ -122,10 +132,11 @@ export function createOutbox(storage: OutboxStorage) {
           }
           return sent;
         } finally {
-          flushing = null;
+          flushing.delete(userId);
         }
       })();
-      return flushing;
+      flushing.set(userId, run);
+      return run;
     },
   };
 }
