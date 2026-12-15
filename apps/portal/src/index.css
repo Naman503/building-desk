@@ -1,0 +1,49 @@
+@import "tailwindcss";
+@import "@fontsource-variable/public-sans";
+
+/*
+ * Facility desk palette: slate ink on cool paper, maintenance teal for actions,
+ * safety yellow and red kept for urgency only.
+ */
+@theme {
+  --font-sans: "Public Sans Variable", ui-sans-serif, system-ui, sans-serif;
+
+  --color-paper: #f6f7f9;
+  --color-panel: #ffffff;
+  --color-ink: #1c2430;
+  --color-muted: #5b6676;
+  --color-line: #dde1e7;
+  --color-teal: #0f6b6e;
+  --color-teal-dark: #0a5254;
+  --color-teal-soft: #e3f0f0;
+  --color-safety: #f2b705;
+  --color-alarm: #c8372d;
+
+  --color-urgency-low: #a7b0bd;
+  --color-urgency-medium: #4f7cac;
+  --color-urgency-high: #f2b705;
+  --color-urgency-emergency: #c8372d;
+}
+
+@layer base {
+  html {
+    color: var(--color-ink);
+    background: var(--color-paper);
+    font-feature-settings: "tnum" 1;
+    -webkit-font-smoothing: antialiased;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-teal);
+    outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      /* biome-ignore lint/complexity/noImportantStyles: must override every animation */
+      animation-duration: 0.01ms !important;
+      /* biome-ignore lint/complexity/noImportantStyles: must override every transition */
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
