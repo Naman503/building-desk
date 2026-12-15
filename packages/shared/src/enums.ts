@@ -65,3 +65,11 @@ export const URGENCY_LABELS: Record<Urgency, string> = {
   high: 'High',
   emergency: 'Emergency',
 };
+
+/** Photo limits, enforced by the API and checked early by the apps. */
+export const PHOTO_LIMITS = {
+  maxBytes: 8 * 1024 * 1024,
+  maxPerRequest: 5,
+  /** Detected from the file's bytes, not its name or declared type. */
+  acceptedTypes: ['image/jpeg', 'image/png', 'image/webp'],
+} as const;

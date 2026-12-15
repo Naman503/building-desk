@@ -1,0 +1,204 @@
+import { PHOTO_LIMITS } from '@building-desk/shared';
+import sharp from 'sharp';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { DemoUserKey } from '../src/db/seed-data';
+import { api, loginAs, requestIds, setupTestApp } from './helpers';
+
+const ctx = setupTestApp();
+
+/** A phone-style photo: 400×300 pixels, EXIF with a GPS position, rotated by its EXIF tag. */
+async function phonePhoto(format: 'jpeg' | 'png' | 'webp' | 'gif' = 'jpeg') {
+  const image = sharp({
+    create: { width: 400, height: 300, channels: 3, background: '#3a7' },
+  })
+    .withExif({
+      IFD0: { Make: 'PhoneMaker', Model: 'Model X', Artist: 'Ana Silva' },
+      IFD3: { GPSLatitudeRef: 'N', GPSLatitude: '52/1 22/1 0/1' },
+    })
+    .withMetadata({ orientation: 6 });
+  return new Uint8Array(await image.toFormat(format).toBuffer());
+}
+
+async function upload(
+  requestId: string,
+  token: string | undefined,
+  bytes: Uint8Array,
+  name = 'photo.jpg',
+  type = 'image/jpeg',
+) {
+  const form = new FormData();
+  form.append('file', new File([new Uint8Array(bytes)], name, { type }));
+  const res = await ctx.app.request(`/v1/requests/${requestId}/attachments`, {
+    method: 'POST',
+    headers: token ? { authorization: `Bearer ${token}` } : {},
+    body: form,
+  });
+  const text = await res.text();
+  // biome-ignore lint/suspicious/noExplicitAny: asserted field by field
+  return { status: res.status, json: (text ? JSON.parse(text) : null) as any };
+}
+
+async function fetchPhoto(requestId: string, attachmentId: string, token?: string, size = 'full') {
+  return ctx.app.request(`/v1/requests/${requestId}/attachments/${attachmentId}?size=${size}`, {
+    headers: token ? { authorization: `Bearer ${token}` } : {},
+  });
+}
+
+/** The seeded requests these tests use; see requestIds() for who owns which. */
+let ids: Record<1001 | 1002 | 1003, string>;
+const tokens: Partial<Record<DemoUserKey, string>> = {};
+const token = async (who: DemoUserKey) => {
+  tokens[who] ??= (await loginAs(ctx.app, who)).accessToken;
+  return tokens[who];
+};
+
+beforeEach(async () => {
+  ids = (await requestIds(ctx.db)) as typeof ids;
+  for (const k of Object.keys(tokens)) delete tokens[k as DemoUserKey];
+});
+
+describe('adding photos', () => {
+  it('stores a cleaned copy: no EXIF or GPS, orientation applied, plus a thumbnail', async () => {
+    const res = await upload(ids[1001], await token('ana'), await phonePhoto());
+    expect(res.status).toBe(201);
+    expect(res.json.attachments).toHaveLength(1);
+    const [photo] = res.json.attachments;
+    // EXIF orientation 6 means "rotate 90°": the stored copy is upright, so 300×400.
+    expect(photo).toMatchObject({ width: 300, height: 400, uploadedBy: { name: 'Ana Silva' } });
+    expect(res.json.events.at(-1)).toMatchObject({
+      type: 'attachment_added',
+      data: { attachmentId: photo.id },
+    });
+
+    const served = await fetchPhoto(ids[1001], photo.id, await token('ana'));
+    expect(served.status).toBe(200);
+    expect(served.headers.get('content-type')).toBe('image/jpeg');
+    expect(served.headers.get('cache-control')).toContain('private');
+    const meta = await sharp(new Uint8Array(await served.arrayBuffer())).metadata();
+    expect(meta.exif).toBeUndefined();
+    expect(meta.orientation).toBeUndefined();
+    expect([meta.width, meta.height]).toEqual([300, 400]);
+
+    const thumb = await fetchPhoto(ids[1001], photo.id, await token('ana'), 'thumb');
+    const thumbMeta = await sharp(new Uint8Array(await thumb.arrayBuffer())).metadata();
+    expect(thumbMeta.width).toBeLessThanOrEqual(480);
+    expect(thumbMeta.exif).toBeUndefined();
+  });
+
+  it('keys stored objects randomly, with nothing about the tenant or request in them', async () => {
+    await upload(ids[1001], await token('ana'), await phonePhoto());
+    const keys = [...ctx.photos.objects.keys()];
+    expect(keys).toHaveLength(2);
+    for (const key of keys) {
+      expect(key).toMatch(/^photos\/[0-9a-f-]{36}(-thumb)?\.jpg$/);
+      expect(key).not.toContain(ids[1001]);
+    }
+  });
+
+  it('accepts PNG and WebP, and stores them as JPEG', async () => {
+    for (const format of ['png', 'webp'] as const) {
+      const res = await upload(ids[1001], await token('ana'), await phonePhoto(format));
+      expect(res.status).toBe(201);
+    }
+  });
+
+  it('reads the type from the bytes, not the file name or declared type', async () => {
+    const ana = await token('ana');
+    const script = new TextEncoder().encode('<script>alert(1)</script>');
+    expect((await upload(ids[1001], ana, script, 'photo.jpg', 'image/jpeg')).json.code).toBe(
+      'unsupported_photo',
+    );
+    const gif = await upload(ids[1001], ana, await phonePhoto('gif'), 'photo.jpg');
+    expect(gif.status).toBe(415);
+
+    const jpeg = await phonePhoto();
+    const truncated = await upload(ids[1001], ana, jpeg.slice(0, jpeg.length / 2));
+    expect(truncated.status).toBe(415);
+    expect(ctx.photos.objects.size).toBe(0);
+  });
+
+  it('refuses photos over 8 MB', async () => {
+    const huge = new Uint8Array(PHOTO_LIMITS.maxBytes + 1024);
+    const res = await upload(ids[1001], await token('ana'), huge);
+    expect(res.status).toBe(413);
+    expect(res.json.code).toBe('photo_too_large');
+  });
+
+  it('refuses an upload with no file', async () => {
+    const res = await ctx.app.request(`/v1/requests/${ids[1001]}/attachments`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${await token('ana')}` },
+      body: new FormData(),
+    });
+    expect(res.status).toBe(400);
+  });
+
+  it(`allows at most ${PHOTO_LIMITS.maxPerRequest} photos per request, also when uploads race`, async () => {
+    const ana = await token('ana');
+    const photo = await phonePhoto();
+    for (let i = 0; i < PHOTO_LIMITS.maxPerRequest - 1; i++) {
+      expect((await upload(ids[1001], ana, photo)).status).toBe(201);
+    }
+    const racing = await Promise.all([
+      upload(ids[1001], ana, photo),
+      upload(ids[1001], ana, photo),
+      upload(ids[1001], ana, photo),
+    ]);
+    expect(racing.map((r) => r.status).sort()).toEqual([201, 409, 409]);
+    expect(racing.find((r) => r.status === 409)?.json.code).toBe('too_many_photos');
+
+    const detail = await api(ctx.app).get(`/v1/requests/${ids[1001]}`, ana);
+    expect(detail.json.attachments).toHaveLength(PHOTO_LIMITS.maxPerRequest);
+    expect(detail.json.canAddPhotos).toBe(false);
+    // The losers' objects were removed again: two per stored photo, nothing else.
+    expect(ctx.photos.objects.size).toBe(PHOTO_LIMITS.maxPerRequest * 2);
+  });
+
+  it('refuses photos on a cancelled request', async () => {
+    const ben = await token('ben');
+    await api(ctx.app).post(`/v1/requests/${ids[1003]}/transitions`, { to: 'cancelled' }, ben);
+    const res = await upload(ids[1003], ben, await phonePhoto());
+    expect(res.status).toBe(409);
+    expect(res.json.code).toBe('request_closed');
+  });
+});
+
+describe('who can add and see photos', () => {
+  it('lets the people on a request add photos: its tenant, the assigned technician, its manager', async () => {
+    const photo = await phonePhoto();
+    for (const who of ['ana', 'tom', 'maya'] as const) {
+      expect((await upload(ids[1001], await token(who), photo)).status).toBe(201);
+    }
+  });
+
+  it('hides the request from everyone else: other tenants, other technicians, other buildings', async () => {
+    const photo = await phonePhoto();
+    for (const who of ['ben', 'priya', 'omar', 'leo'] as const) {
+      const res = await upload(ids[1001], await token(who), photo);
+      expect(res.status, who).toBe(404);
+    }
+    expect((await upload(ids[1001], undefined, photo)).status).toBe(401);
+    expect(ctx.photos.objects.size).toBe(0);
+  });
+
+  it('serves a photo only to people who can see its request', async () => {
+    const added = await upload(ids[1001], await token('ana'), await phonePhoto());
+    const photoId = added.json.attachments[0].id;
+
+    for (const who of ['ana', 'tom', 'maya'] as const) {
+      expect((await fetchPhoto(ids[1001], photoId, await token(who))).status, who).toBe(200);
+    }
+    for (const who of ['ben', 'priya', 'omar', 'leo'] as const) {
+      expect((await fetchPhoto(ids[1001], photoId, await token(who))).status, who).toBe(404);
+    }
+    expect((await fetchPhoto(ids[1001], photoId)).status).toBe(401);
+  });
+
+  it("does not serve a photo through another request's URL", async () => {
+    const added = await upload(ids[1001], await token('ana'), await phonePhoto());
+    const photoId = added.json.attachments[0].id;
+    // Ana can see 1002, but the photo belongs to 1001.
+    const res = await fetchPhoto(ids[1002], photoId, await token('ana'));
+    expect(res.status).toBe(404);
+  });
+});

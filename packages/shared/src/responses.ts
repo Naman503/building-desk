@@ -46,6 +46,17 @@ export const requestEventSchema = z
   .meta({ id: 'RequestEvent' });
 export type RequestEvent = z.infer<typeof requestEventSchema>;
 
+export const attachmentSchema = z
+  .object({
+    id: z.uuid(),
+    width: z.number().int(),
+    height: z.number().int(),
+    createdAt: z.iso.datetime(),
+    uploadedBy: person,
+  })
+  .meta({ id: 'Attachment' });
+export type Attachment = z.infer<typeof attachmentSchema>;
+
 export const requestDetailSchema = requestSummarySchema
   .extend({
     description: z.string(),
@@ -60,6 +71,9 @@ export const requestDetailSchema = requestSummarySchema
     canAssign: z.boolean(),
     canEdit: z.boolean(),
     events: z.array(requestEventSchema),
+    /** Photos, oldest first. Served by GET /v1/requests/{id}/attachments/{attachmentId}. */
+    attachments: z.array(attachmentSchema),
+    canAddPhotos: z.boolean(),
   })
   .meta({ id: 'RequestDetail' });
 export type RequestDetail = z.infer<typeof requestDetailSchema>;

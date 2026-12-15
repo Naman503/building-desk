@@ -6,6 +6,7 @@ import {
   canTransition,
   formatRef,
   type ListRequestsQuery,
+  PHOTO_LIMITS,
   REOPEN_WINDOW_DAYS,
   type RequestDetail,
   type RequestEvent,
@@ -172,7 +173,7 @@ export async function listRequests(db: Db, user: AuthUser, query: ListRequestsQu
 }
 
 /** Loads a request the user may see, or throws 404 (also when it exists but is not theirs). */
-async function loadVisible(db: DbOrTx, user: AuthUser, id: string) {
+export async function loadVisible(db: DbOrTx, user: AuthUser, id: string) {
   const [row] = await db
     .select()
     .from(requests)
@@ -221,6 +222,21 @@ export async function getRequestDetail(db: Db, user: AuthUser, id: string): Prom
     )
     .orderBy(asc(requestEvents.createdAt), asc(requestEvents.id));
 
+  const uploader = alias(users, 'uploader');
+  const photoRows = await db
+    .select({
+      id: attachments.id,
+      width: attachments.width,
+      height: attachments.height,
+      createdAt: attachments.createdAt,
+      uploaderId: uploader.id,
+      uploaderName: uploader.name,
+    })
+    .from(attachments)
+    .innerJoin(uploader, eq(uploader.id, attachments.uploaderId))
+    .where(eq(attachments.requestId, id))
+    .orderBy(asc(attachments.createdAt), asc(attachments.id));
+
   const summary = toSummary(row);
   const isManager = user.role === 'manager';
   return {
@@ -249,8 +265,20 @@ export async function getRequestDetail(db: Db, user: AuthUser, id: string): Prom
         data: e.data,
       }),
     ),
+    attachments: photoRows.map((p) => ({
+      id: p.id,
+      width: p.width,
+      height: p.height,
+      createdAt: p.createdAt.toISOString(),
+      uploadedBy: { id: p.uploaderId, name: p.uploaderName },
+    })),
+    canAddPhotos: canAddPhotos(summary.status, photoRows.length),
   };
 }
+
+/** Anyone who can see a request may add photos while it is still being worked on. */
+export const canAddPhotos = (status: RequestStatus, photoCount: number) =>
+  status !== 'closed' && status !== 'cancelled' && photoCount < PHOTO_LIMITS.maxPerRequest;
 
 function transitionsFor(user: AuthUser, status: RequestStatus, resolvedAt: Date | null) {
   return allowedTransitions(status, user.role).filter(

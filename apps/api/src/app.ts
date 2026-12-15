@@ -1,3 +1,4 @@
+import { PHOTO_LIMITS } from '@building-desk/shared';
 import { OpenAPIHono } from '@hono/zod-openapi';
 import { Scalar } from '@scalar/hono-api-reference';
 import { bodyLimit } from 'hono/body-limit';
@@ -9,6 +10,7 @@ import { adminRoutes } from './routes/admin';
 import { authRoutes } from './routes/auth';
 import { eventRoutes } from './routes/events';
 import { healthRoutes } from './routes/health';
+import { photoRoutes } from './routes/photos';
 import { requestRoutes } from './routes/requests';
 import type { AppEnv, Deps } from './types';
 
@@ -56,15 +58,23 @@ export function createApp(deps: Deps) {
       maxAge: 600,
     }),
   );
-  // Request bodies are small JSON documents.
-  app.use(
-    '/v1/*',
-    bodyLimit({
-      maxSize: 64 * 1024,
-      onError: () => {
-        throw new HttpError(413, 'payload_too_large', 'Request body is too large');
-      },
-    }),
+  // Request bodies are small JSON documents, except photo uploads.
+  const jsonLimit = bodyLimit({
+    maxSize: 64 * 1024,
+    onError: () => {
+      throw new HttpError(413, 'payload_too_large', 'Request body is too large');
+    },
+  });
+  const photoLimit = bodyLimit({
+    maxSize: PHOTO_LIMITS.maxBytes + 64 * 1024,
+    onError: () => {
+      throw new HttpError(413, 'photo_too_large', 'Photos can be at most 8 MB');
+    },
+  });
+  const isPhotoUpload = (method: string, path: string) =>
+    method === 'POST' && /^\/v1\/requests\/[^/]+\/attachments$/.test(path);
+  app.use('/v1/*', (c, next) =>
+    (isPhotoUpload(c.req.method, c.req.path) ? photoLimit : jsonLimit)(c, next),
   );
 
   app.route('/', healthRoutes());
@@ -72,6 +82,7 @@ export function createApp(deps: Deps) {
   app.route('/v1', requestRoutes());
   app.route('/v1', adminRoutes());
   app.route('/v1', eventRoutes());
+  app.route('/v1', photoRoutes());
 
   app.openAPIRegistry.registerComponent('securitySchemes', 'bearerAuth', {
     type: 'http',
