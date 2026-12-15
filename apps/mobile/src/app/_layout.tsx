@@ -8,7 +8,6 @@ import { ApiError } from '../lib/api';
 import { AuthProvider, useAuth } from '../lib/auth';
 import { useLiveUpdates } from '../lib/live';
 import { OutboxProvider } from '../lib/offline';
-import { colors } from '../lib/theme';
 
 function makeQueryClient() {
   return new QueryClient({
@@ -36,29 +35,12 @@ function RootStack() {
   return (
     <>
       {signedIn ? <LiveUpdates /> : null}
-      <Stack
-        screenOptions={{
-          headerTintColor: colors.teal,
-          headerTitleStyle: { color: colors.ink },
-          contentStyle: { backgroundColor: colors.paper },
-          headerBackButtonDisplayMode: 'minimal',
-        }}
-      >
+      <Stack screenOptions={{ headerShown: false }}>
         <Stack.Protected guard={signedIn}>
-          <Stack.Screen
-            name="(app)/index"
-            options={{ title: 'My requests', headerLargeTitle: true }}
-          />
-          <Stack.Screen name="(app)/requests/[id]" options={{ title: '' }} />
-          <Stack.Screen
-            name="(app)/new"
-            options={{ title: 'Report a problem', presentation: 'modal' }}
-          />
-          <Stack.Screen name="(app)/profile" options={{ title: 'Account' }} />
+          <Stack.Screen name="(app)" />
         </Stack.Protected>
         <Stack.Protected guard={!signedIn}>
-          <Stack.Screen name="(auth)/sign-in" options={{ headerShown: false }} />
-          <Stack.Screen name="(auth)/invite" options={{ title: 'Join your building' }} />
+          <Stack.Screen name="(auth)" />
         </Stack.Protected>
       </Stack>
     </>
