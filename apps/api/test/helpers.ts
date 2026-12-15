@@ -86,3 +86,11 @@ export async function loginAs(app: App, who: DemoUserKey) {
   if (res.status !== 200) throw new Error(`Login failed for ${who}: ${res.status}`);
   return res.json as { accessToken: string; refreshToken: string; user: { id: string } };
 }
+
+/** Seeded requests by number: 1001 Ana kitchen tap (in progress, Tom), 1002 Ana hallway light
+ * (resolved, Priya), 1003 Ben heating (open), 1004 Ben lock (assigned, Tom), 1005 Carla washing
+ * machine (open, Harbour View). */
+export async function requestIds(db: ReturnType<typeof createDb>['db']) {
+  const rows = await db.query.maintenanceRequests.findMany({ columns: { id: true, number: true } });
+  return Object.fromEntries(rows.map((r) => [r.number, r.id])) as Record<number, string>;
+}
