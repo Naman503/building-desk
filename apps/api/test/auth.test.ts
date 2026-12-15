@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import { SignJWT } from 'jose';
 import { describe, expect, it } from 'vitest';
 import { DEMO_INVITE, DEMO_PASSWORD, DEMO_USERS } from '../src/db/seed-data';
@@ -131,7 +132,8 @@ describe('refresh token rotation', () => {
       refreshToken: first.refreshToken,
     });
 
-    // An attacker replays the stolen, already-used token.
+    // Later, an attacker replays the stolen, already-used token.
+    await ctx.db.execute(sql`update refresh_tokens set rotated_at = now() - interval '1 minute'`);
     const replay = await api(ctx.app).post('/v1/auth/refresh', {
       refreshToken: first.refreshToken,
     });
@@ -215,5 +217,28 @@ describe('invites', () => {
     const res = await accept({ password: 'short' });
     expect(res.status).toBe(400);
     expect(res.json.errors[0].path).toBe('password');
+  });
+});
+
+describe('session edge cases', () => {
+  it('treats two refreshes of the same token moments apart as a race, not theft', async () => {
+    const { refreshToken } = await loginAs(ctx.app, 'ana');
+    const [a, b] = await Promise.all([
+      api(ctx.app).post('/v1/auth/refresh', { refreshToken }),
+      api(ctx.app).post('/v1/auth/refresh', { refreshToken }),
+    ]);
+    expect([a.status, b.status]).toEqual([200, 200]);
+    expect((await api(ctx.app).get('/v1/auth/me', b.json.accessToken)).status).toBe(200);
+  });
+
+  it('keeps the original expiry when rotating, so sessions cannot live forever', async () => {
+    const { refreshToken } = await loginAs(ctx.app, 'ana');
+    await ctx.db.execute(sql`update refresh_tokens set expires_at = now() + interval '1 second'`);
+    const rotated = await api(ctx.app).post('/v1/auth/refresh', { refreshToken });
+    const rows = await ctx.db.execute(
+      sql`select max(expires_at) < now() + interval '1 minute' as capped from refresh_tokens`,
+    );
+    expect(rotated.status).toBe(200);
+    expect(rows.rows[0]?.capped).toBe(true);
   });
 });

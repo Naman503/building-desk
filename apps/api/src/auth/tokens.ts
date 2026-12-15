@@ -55,9 +55,10 @@ export async function issueRefreshToken(
   userId: string,
   client: Client,
   familyId: string = crypto.randomUUID(),
+  /** Rotated tokens keep the family's original expiry, so a session cannot be extended forever. */
+  expiresAt: Date = new Date(Date.now() + env.REFRESH_TOKEN_TTL_DAYS * 86_400_000),
 ) {
   const secret = randomToken();
-  const expiresAt = new Date(Date.now() + env.REFRESH_TOKEN_TTL_DAYS * 86_400_000);
   const [row] = await db
     .insert(refreshTokens)
     .values({ userId, familyId, tokenHash: sha256(secret), client, expiresAt })
@@ -67,8 +68,15 @@ export async function issueRefreshToken(
 }
 
 /**
+ * Two tabs, or a retry after a lost response, can present the same token moments apart.
+ * Within this window that is treated as a benign race, not theft.
+ */
+const REUSE_GRACE_MS = 10_000;
+
+/**
  * Exchanges a refresh token for a new one (rotation).
- * Presenting a token that was already rotated means it was copied: the whole family is revoked.
+ * Presenting a token that was rotated earlier than the grace window means it was copied:
+ * the whole family is revoked.
  */
 export async function rotateRefreshToken(db: Db, env: Env, presented: string) {
   const [id, secret] = presented.split('.');
@@ -90,11 +98,21 @@ export async function rotateRefreshToken(db: Db, env: Env, presented: string) {
     .returning({ id: refreshTokens.id });
 
   if (claimed.length === 0) {
-    await revokeFamily(db, row.familyId);
-    throw unauthorized('refresh_token_reused', 'Session ended for your security. Sign in again.');
+    const rotatedAgo = Date.now() - (row.rotatedAt?.getTime() ?? Date.now());
+    if (rotatedAgo > REUSE_GRACE_MS) {
+      await revokeFamily(db, row.familyId);
+      throw unauthorized('refresh_token_reused', 'Session ended for your security. Sign in again.');
+    }
   }
 
-  const next = await issueRefreshToken(db, env, row.userId, row.client, row.familyId);
+  const next = await issueRefreshToken(
+    db,
+    env,
+    row.userId,
+    row.client,
+    row.familyId,
+    row.expiresAt,
+  );
   return { ...next, userId: row.userId, client: row.client };
 }
 
