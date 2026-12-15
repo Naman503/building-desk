@@ -66,9 +66,7 @@ export function validationError(issues: z.core.$ZodIssue[]) {
 }
 
 /** Reusable OpenAPI response entries for the common errors. */
-export const problemResponses = (
-  ...statuses: (400 | 401 | 403 | 404 | 409 | 413 | 415 | 422 | 429)[]
-) =>
+export const problemResponses = (...statuses: (keyof typeof PROBLEM_DESCRIPTIONS)[]) =>
   Object.fromEntries(
     statuses.map((s) => [
       s,
@@ -89,4 +87,5 @@ const PROBLEM_DESCRIPTIONS = {
   415: 'Unsupported media type',
   422: 'Idempotency key reused with a different body',
   429: 'Too many requests',
+  503: 'Temporarily unavailable; retry after the Retry-After delay',
 } as const;

@@ -18,8 +18,10 @@ const server = serve({ fetch: app.fetch, port: env.PORT }, (info) => {
 
 const shutdown = (signal: string) => {
   logger.info({ signal }, 'Shutting down');
+  // Live streams would hold the server open for minutes; end them first. Clients reconnect
+  // to another instance.
+  void realtime.stop();
   server.close(async () => {
-    await realtime.stop();
     await pool.end();
     process.exit(0);
   });

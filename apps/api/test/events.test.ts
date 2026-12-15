@@ -1,5 +1,9 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import { canSee, type RequestChange } from '../src/realtime/hub';
+import { and, eq, sql } from 'drizzle-orm';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createApp } from '../src/app';
+import { staffBuildings } from '../src/db/schema';
+import { createLogger } from '../src/lib/logger';
+import { canSee, type HubOptions, RealtimeHub, type RequestChange } from '../src/realtime/hub';
 import type { AuthUser } from '../src/types';
 import { api, loginAs, requestIds, setupTestApp } from './helpers';
 
@@ -9,8 +13,8 @@ const ctx = setupTestApp({}, { pingMs: 150 });
 type SseEvent = { event: string; data: unknown; id?: string };
 
 /** Opens the stream and reads it event by event. */
-async function openStream(token?: string) {
-  const res = await ctx.app.request('/v1/events', {
+async function openStream(token?: string, app = ctx.app) {
+  const res = await app.request('/v1/events', {
     headers: token ? { authorization: `Bearer ${token}` } : {},
   });
   if (res.status !== 200 || !res.body) return { res, next: undefined, close: async () => {} };
@@ -67,9 +71,9 @@ afterEach(async () => {
   await Promise.all(openStreams.splice(0).map((close) => close()));
 });
 
-async function connected(who: Parameters<typeof loginAs>[1]) {
-  const session = await loginAs(ctx.app, who);
-  const stream = await openStream(session.accessToken);
+async function connected(who: Parameters<typeof loginAs>[1], app = ctx.app) {
+  const session = await loginAs(app, who);
+  const stream = await openStream(session.accessToken, app);
   expect(stream.res.status).toBe(200);
   expect(stream.res.headers.get('content-type')).toContain('text/event-stream');
   expect((await stream.next?.())?.event).toBe('ready');
@@ -175,6 +179,101 @@ describe('live updates stream', () => {
     await streams[0]?.close();
     await new Promise((r) => setTimeout(r, 50));
     expect((await openStream(accessToken)).res.status).toBe(200);
+  });
+});
+
+/** An app with its own hub, for tests that need different limits or break the connection. */
+async function appWithHub(options: HubOptions) {
+  const hub = new RealtimeHub(ctx.env.DATABASE_URL, createLogger('silent'), options);
+  await hub.start();
+  hubs.push(hub);
+  return {
+    hub,
+    app: createApp({ db: ctx.db, env: ctx.env, logger: createLogger('silent'), realtime: hub }),
+  };
+}
+const hubs: RealtimeHub[] = [];
+afterEach(async () => {
+  await Promise.all(hubs.splice(0).map((h) => h.stop()));
+  // Cutting LISTEN connections also cuts the shared hub's; wait for it to come back.
+  await vi.waitFor(() => expect(ctx.realtime.isConnected).toBe(true), { timeout: 5000 });
+});
+
+describe('live updates when things change under an open stream', () => {
+  it('stops sending a technician a request once it is reassigned to someone else', async () => {
+    const ids = await requestIds(ctx.db);
+    const tom = await connected('tom');
+    const maya = await loginAs(ctx.app, 'maya');
+    const priya = await loginAs(ctx.app, 'priya');
+
+    const moved = await api(ctx.app).post(
+      `/v1/requests/${ids[1004]}/assign`,
+      { assigneeId: priya.user.id },
+      maya.accessToken,
+    );
+    expect(moved.status).toBe(200);
+    expect(await tom.next(300)).toBeNull();
+    await comment(ids[1004] as string, maya.accessToken);
+    expect(await tom.next(300)).toBeNull();
+  });
+
+  it('ends the stream of a tenant whose account is deactivated', async () => {
+    const ana = await connected('ana');
+    const maya = await loginAs(ctx.app, 'maya');
+    const res = await api(ctx.app).post(
+      `/v1/tenants/${ana.user.id}/deactivate`,
+      undefined,
+      maya.accessToken,
+    );
+    expect(res.status).toBe(204);
+
+    expect(await ana.next()).toMatchObject({ event: 'session_ended' });
+  });
+
+  it('stops sending a manager events for a building they no longer manage', async () => {
+    const ids = await requestIds(ctx.db);
+    const maya = await connected('maya');
+    await ctx.db.delete(staffBuildings).where(and(eq(staffBuildings.userId, maya.user.id)));
+    // The next ping reloads her buildings.
+    await new Promise((r) => setTimeout(r, 400));
+
+    const ben = await loginAs(ctx.app, 'ben');
+    await comment(ids[1003] as string, ben.accessToken);
+    expect(await maya.next(400)).toBeNull();
+  });
+
+  it('closes the stream when its time is up, and frees the slot', async () => {
+    const { app } = await appWithHub({ pingMs: 100, maxStreamMs: 300, maxStreamsPerUser: 1 });
+    const ana = await connected('ana', app);
+
+    expect(await ana.next(1500)).toMatchObject({ event: 'closed' });
+    expect((await openStream(ana.accessToken, app)).res.status).toBe(200);
+  });
+
+  it('ends streams when the database listener drops, refuses new ones until it is back', async () => {
+    const { hub, app } = await appWithHub({ pingMs: 5000 });
+    const ana = await connected('ana', app);
+
+    await ctx.db.execute(
+      sql`select pg_terminate_backend(pid) from pg_stat_activity where query = 'LISTEN request_events' and pid <> pg_backend_pid()`,
+    );
+    expect(await ana.next()).toMatchObject({ event: 'closed' });
+    expect((await openStream(ana.accessToken, app)).res.status).toBe(503);
+
+    await vi.waitFor(() => expect(hub.isConnected).toBe(true), { timeout: 5000 });
+    const again = await connected('ana', app);
+    const maya = await loginAs(app, 'maya');
+    const ids = await requestIds(ctx.db);
+    await comment(ids[1001] as string, maya.accessToken);
+    expect(await again.next()).toMatchObject({ event: 'request', data: { requestId: ids[1001] } });
+  });
+
+  it('ignores malformed notifications instead of crashing', async () => {
+    const ana = await connected('ana');
+    await ctx.db.execute(sql`select pg_notify('request_events', 'not json')`);
+    await ctx.db.execute(sql`select pg_notify('request_events', '{"requestId":"x"}')`);
+    expect(await ana.next(300)).toBeNull();
+    expect(ctx.realtime.isConnected).toBe(true);
   });
 });
 

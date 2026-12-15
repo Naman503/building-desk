@@ -19,10 +19,11 @@ export type RequestChange = z.infer<typeof changeSchema>;
 
 /**
  * `change`: something happened to one request.
- * `resync`: the hub lost its database connection and may have missed changes, so clients
- * should refetch what they show.
+ * `end`: the hub stopped or lost its database connection, so streams must close. Clients
+ * reconnect (getting 503 until the hub is back) and refetch what they show, since changes in
+ * the gap were not streamed.
  */
-export type HubMessage = { kind: 'change'; change: RequestChange } | { kind: 'resync' };
+export type HubMessage = { kind: 'change'; change: RequestChange } | { kind: 'end' };
 
 /**
  * The same rule as `visibleTo` in domain/requests.ts, applied to one event in memory.
@@ -44,8 +45,10 @@ export type HubOptions = {
   pingMs?: number;
   /** Longest a single stream stays open; clients reconnect with a fresh token. */
   maxStreamMs?: number;
-  /** Open streams allowed per user, across tabs and devices. */
+  /** Open streams allowed per user, across tabs and devices, on this instance. */
   maxStreamsPerUser?: number;
+  /** How often the listening connection is checked. */
+  healthCheckMs?: number;
 };
 
 /**
@@ -57,13 +60,14 @@ export class RealtimeHub {
   readonly pingMs: number;
   readonly maxStreamMs: number;
   readonly maxStreamsPerUser: number;
+  readonly healthCheckMs: number;
   private readonly subscribers = new Set<(m: HubMessage) => void>();
   private readonly streamsByUser = new Map<string, number>();
   private client: pg.Client | null = null;
   private stopped = false;
   private retryMs = 1000;
   private connected = false;
-  private hasConnected = false;
+  private healthTimer: NodeJS.Timeout | null = null;
 
   constructor(
     private readonly databaseUrl: string,
@@ -73,6 +77,7 @@ export class RealtimeHub {
     this.pingMs = options.pingMs ?? 25_000;
     this.maxStreamMs = options.maxStreamMs ?? 15 * 60_000;
     this.maxStreamsPerUser = options.maxStreamsPerUser ?? 5;
+    this.healthCheckMs = options.healthCheckMs ?? 30_000;
   }
 
   async start() {
@@ -80,10 +85,14 @@ export class RealtimeHub {
     await this.connect();
   }
 
+  /** Ends every open stream and closes the database connection. */
   async stop() {
     this.stopped = true;
+    this.emit({ kind: 'end' });
     const client = this.client;
     this.client = null;
+    this.connected = false;
+    if (this.healthTimer) clearInterval(this.healthTimer);
     await client?.end().catch(() => {});
   }
 
@@ -125,10 +134,18 @@ export class RealtimeHub {
 
   private async connect(): Promise<void> {
     if (this.stopped) return;
-    const client = new pg.Client({ connectionString: this.databaseUrl });
+    // keepAlive lets the OS notice a connection that died without a reset (NAT, failover).
+    const client = new pg.Client({ connectionString: this.databaseUrl, keepAlive: true });
     client.on('notification', (msg) => {
       if (msg.channel !== CHANNEL || !msg.payload) return;
-      const parsed = changeSchema.safeParse(JSON.parse(msg.payload));
+      // A throw here would escape into pg's socket handler and crash the process.
+      let payload: unknown;
+      try {
+        payload = JSON.parse(msg.payload);
+      } catch {
+        payload = null;
+      }
+      const parsed = changeSchema.safeParse(payload);
       if (parsed.success) this.emit({ kind: 'change', change: parsed.data });
       else this.logger.warn('Ignored a malformed request_events notification');
     });
@@ -136,7 +153,10 @@ export class RealtimeHub {
       if (this.client !== client) return;
       this.client = null;
       this.connected = false;
+      if (this.healthTimer) clearInterval(this.healthTimer);
       client.end().catch(() => {});
+      // Streams cannot promise they saw every change any more: end them.
+      this.emit({ kind: 'end' });
       this.scheduleReconnect();
     };
     client.on('error', (err) => {
@@ -161,9 +181,18 @@ export class RealtimeHub {
     this.client = client;
     this.connected = true;
     this.retryMs = 1000;
-    // Changes made while disconnected were not seen; tell clients to refetch.
-    if (this.hasConnected) this.emit({ kind: 'resync' });
-    this.hasConnected = true;
+    // A periodic query catches a connection that silently stopped delivering.
+    this.healthTimer = setInterval(() => {
+      const check = client.query('SELECT 1');
+      const timeout = new Promise((_, reject) =>
+        setTimeout(() => reject(new Error('timeout')), this.healthCheckMs).unref(),
+      );
+      Promise.race([check, timeout]).catch(() => {
+        this.logger.warn('Realtime connection stopped answering');
+        onLost();
+      });
+    }, this.healthCheckMs);
+    this.healthTimer.unref();
   }
 
   private scheduleReconnect() {
