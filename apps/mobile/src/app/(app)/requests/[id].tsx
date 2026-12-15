@@ -246,6 +246,7 @@ export default function RequestDetailScreen() {
     >
       <Stack.Screen options={{ title: r.ref }} />
       <ScrollView
+        contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={{ padding: 20, gap: 24, paddingBottom: 48 }}
         keyboardShouldPersistTaps="handled"
         refreshControl={

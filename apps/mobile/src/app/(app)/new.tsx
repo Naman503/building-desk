@@ -149,6 +149,7 @@ export default function NewRequestScreen() {
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       <ScrollView
+        contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={{ padding: 20, gap: 22, paddingBottom: 48 }}
         keyboardShouldPersistTaps="handled"
       >

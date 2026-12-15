@@ -31,7 +31,10 @@ export default function ProfileScreen() {
   };
 
   return (
-    <ScrollView contentContainerStyle={{ padding: 20, gap: 24 }}>
+    <ScrollView
+      contentInsetAdjustmentBehavior="automatic"
+      contentContainerStyle={{ padding: 20, gap: 24 }}
+    >
       <View
         style={{
           backgroundColor: colors.panel,

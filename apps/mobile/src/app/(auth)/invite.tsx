@@ -78,6 +78,7 @@ export default function InviteScreen() {
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       <ScrollView
+        contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={{ padding: 24, gap: 18 }}
         keyboardShouldPersistTaps="handled"
       >
