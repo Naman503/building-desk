@@ -1,5 +1,5 @@
 import { CATEGORY_LABELS, type RequestSummary } from '@building-desk/shared';
-import { Link, Stack, useRouter } from 'expo-router';
+import { Stack, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { FlatList, Pressable, RefreshControl, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -16,33 +16,33 @@ const SCOPES = [
 ] as const;
 
 function RequestRow({ item }: { item: RequestSummary }) {
+  const router = useRouter();
   return (
-    <Link href={{ pathname: '/requests/[id]', params: { id: item.id } }} asChild>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`${item.title}, ${item.status.replace('_', ' ')}`}
-        style={({ pressed }) => ({
-          backgroundColor: pressed ? '#EEF1F5' : colors.panel,
-          borderRadius: 14,
-          borderWidth: 1,
-          borderColor: colors.line,
-          padding: 16,
-          flexDirection: 'row',
-          gap: 12,
-        })}
-      >
-        <View style={{ width: 4, borderRadius: 2, backgroundColor: urgencyColor[item.urgency] }} />
-        <View style={{ flex: 1, gap: 6 }}>
-          <Text style={{ fontSize: 17, fontWeight: '600', color: colors.ink }} numberOfLines={2}>
-            {item.title}
-          </Text>
-          <Text style={{ fontSize: 14, color: colors.muted }}>
-            {item.ref} · {CATEGORY_LABELS[item.category]} · {timeAgo(item.updatedAt)}
-          </Text>
-          <StatusPill status={item.status} />
-        </View>
-      </Pressable>
-    </Link>
+    <Pressable
+      onPress={() => router.push({ pathname: '/requests/[id]', params: { id: item.id } })}
+      accessibilityRole="button"
+      accessibilityLabel={`${item.title}, ${item.status.replace('_', ' ')}`}
+      style={({ pressed }) => ({
+        backgroundColor: pressed ? '#EEF1F5' : colors.panel,
+        borderRadius: 14,
+        borderWidth: 1,
+        borderColor: colors.line,
+        padding: 16,
+        flexDirection: 'row',
+        gap: 12,
+      })}
+    >
+      <View style={{ width: 4, borderRadius: 2, backgroundColor: urgencyColor[item.urgency] }} />
+      <View style={{ flex: 1, gap: 6 }}>
+        <Text style={{ fontSize: 17, fontWeight: '600', color: colors.ink }} numberOfLines={2}>
+          {item.title}
+        </Text>
+        <Text style={{ fontSize: 14, color: colors.muted }}>
+          {item.ref} · {CATEGORY_LABELS[item.category]} · {timeAgo(item.updatedAt)}
+        </Text>
+        <StatusPill status={item.status} />
+      </View>
+    </Pressable>
   );
 }
 
@@ -100,11 +100,13 @@ export default function MyRequestsScreen() {
       <Stack.Screen
         options={{
           headerRight: () => (
-            <Link href="/profile" asChild>
-              <Pressable accessibilityRole="button" hitSlop={8}>
-                <Text style={{ color: colors.teal, fontSize: 17 }}>Account</Text>
-              </Pressable>
-            </Link>
+            <Pressable
+              accessibilityRole="button"
+              hitSlop={8}
+              onPress={() => router.push('/profile')}
+            >
+              <Text style={{ color: colors.teal, fontSize: 17 }}>Account</Text>
+            </Pressable>
           ),
         }}
       />

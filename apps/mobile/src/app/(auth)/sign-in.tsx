@@ -1,4 +1,4 @@
-import { Link } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -7,6 +7,7 @@ import { ApiError, signIn } from '../../lib/api';
 import { colors } from '../../lib/theme';
 
 export default function SignInScreen() {
+  const router = useRouter();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -94,9 +95,11 @@ export default function SignInScreen() {
             </Text>
           ) : null}
           <Button title="Sign in" busy={busy} onPress={submit} />
-          <Link href="/invite" asChild>
-            <Button title="I have an invite code" variant="secondary" />
-          </Link>
+          <Button
+            title="I have an invite code"
+            variant="secondary"
+            onPress={() => router.push('/invite')}
+          />
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
