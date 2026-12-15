@@ -32,7 +32,8 @@ services:
       CORS_ORIGINS: http://localhost:${PORTAL_PORT:-8080},http://localhost:5173
       # Plain HTTP on localhost. Behind TLS in production this stays at its default (true).
       COOKIE_SECURE: "false"
-      SEED_DEMO_DATA: "true"
+      # Seeds demo accounts and allows the example JWT secret. Remove for real deployments.
+      DEMO_MODE: "true"
     ports:
       # Bound to all interfaces so a phone on the same Wi-Fi can reach it.
       - "${API_PORT:-3000}:3000"

@@ -11,6 +11,18 @@ import { healthRoutes } from './routes/health';
 import { requestRoutes } from './routes/requests';
 import type { AppEnv, Deps } from './types';
 
+/** The Postgres SQLSTATE of an error, also when the driver error is wrapped as the cause. */
+function postgresCode(err: unknown): string | undefined {
+  for (
+    let e = err as { code?: unknown; cause?: unknown } | undefined, i = 0;
+    e && i < 3;
+    e = e.cause as typeof e, i++
+  ) {
+    if (typeof e.code === 'string' && /^[0-9A-Z]{5}$/.test(e.code)) return e.code;
+  }
+  return undefined;
+}
+
 export function createApp(deps: Deps) {
   const app = new OpenAPIHono<AppEnv>({
     // Every validation failure becomes the same problem+json shape.
@@ -43,16 +55,16 @@ export function createApp(deps: Deps) {
       maxAge: 600,
     }),
   );
-  // JSON bodies are small. Photo uploads get their own, larger limit on their route.
-  app.use('/v1/*', async (c, next) => {
-    if (c.req.header('content-type')?.startsWith('multipart/form-data')) return next();
-    return bodyLimit({
+  // Request bodies are small JSON documents.
+  app.use(
+    '/v1/*',
+    bodyLimit({
       maxSize: 64 * 1024,
       onError: () => {
         throw new HttpError(413, 'payload_too_large', 'Request body is too large');
       },
-    })(c, next);
-  });
+    }),
+  );
 
   app.route('/', healthRoutes());
   app.route('/v1/auth', authRoutes());
@@ -78,7 +90,25 @@ export function createApp(deps: Deps) {
   app.notFound((c) => problemResponse(c, new HttpError(404, 'not_found', 'Route not found')));
   app.onError((err, c) => {
     if (err instanceof HttpError) return problemResponse(c, err);
-    deps.logger.error({ err, requestId: c.get('requestId') }, 'Unhandled error');
+    const pgCode = postgresCode(err);
+    // A unique constraint lost a race with a concurrent request.
+    if (pgCode === '23505') {
+      return problemResponse(
+        c,
+        new HttpError(409, 'conflict', 'This conflicts with a recent change. Try again.'),
+      );
+    }
+    // Database errors carry the query and its parameters in the message, which can include
+    // personal data or password hashes. Log only what identifies the failure.
+    deps.logger.error(
+      {
+        requestId: c.get('requestId'),
+        error: err.name,
+        pgCode,
+        stack: err.stack?.split('\n').slice(1, 6),
+      },
+      'Unhandled error',
+    );
     return problemResponse(c, new HttpError(500, 'internal_error', 'Something went wrong'));
   });
 
