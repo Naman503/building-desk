@@ -210,7 +210,10 @@ export const requestEvents = pgTable(
     type: eventTypeEnum('type').notNull(),
     visibility: eventVisibilityEnum('visibility').notNull().default('all'),
     data: jsonb('data').$type<Record<string, unknown>>().notNull().default({}),
-    createdAt: createdAt(),
+    // clock_timestamp(), not now(): events written in one transaction must keep their order.
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .default(sql`clock_timestamp()`),
   },
   (t) => [index('request_events_request_idx').on(t.requestId, t.createdAt)],
 );
