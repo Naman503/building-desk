@@ -22,14 +22,15 @@ const KEY_NAME = 'bd.outboxKey';
 
 /**
  * Drafts hold the tenant's own words about their home, so the store is encrypted with a
- * random key that lives in the Keychain/Keystore, not next to the data.
+ * random key that lives in the Keychain/Keystore, not next to the data. One key per install;
+ * each tenant's drafts sit under their own user id and are only ever read for that user.
+ * The key is 32 base64 characters from 24 random bytes (192 bits), the 32-byte key AES-256 takes.
  */
 async function openOutbox(): Promise<Outbox> {
   const options = { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY };
   let key = await SecureStore.getItemAsync(KEY_NAME, options);
   if (!key) {
-    const bytes = Crypto.getRandomBytes(16);
-    key = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+    key = btoa(String.fromCharCode(...Crypto.getRandomBytes(24)));
     await SecureStore.setItemAsync(KEY_NAME, key, options);
   }
   return createOutbox(
@@ -93,10 +94,8 @@ const EMPTY: OutboxItem[] = [];
 export function useOutbox() {
   const user = useUser();
   const { outbox, flush } = useContext(Context);
-  const items = useSyncExternalStore(
-    (cb) => outbox?.subscribe(cb) ?? (() => {}),
-    () => outbox?.read(user.id) ?? EMPTY,
-  );
+  const subscribe = useCallback((cb: () => void) => outbox?.subscribe(cb) ?? (() => {}), [outbox]);
+  const items = useSyncExternalStore(subscribe, () => outbox?.read(user.id) ?? EMPTY);
   return {
     items,
     ready: outbox !== null,
