@@ -1,0 +1,174 @@
+import type { TokenResponse } from '@building-desk/shared';
+import * as SecureStore from 'expo-secure-store';
+import { apiBaseUrl } from './config';
+
+/** An error the API described with application/problem+json, or a network failure (status 0). */
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    message: string,
+    readonly fieldErrors: { path: string; message: string }[] = [],
+  ) {
+    super(message);
+  }
+  get isNetwork() {
+    return this.status === 0;
+  }
+}
+
+const REFRESH_KEY = 'bd.refreshToken';
+const TIMEOUT_MS = 15_000;
+
+/**
+ * The refresh token is stored in the Keychain (iOS) or Keystore (Android), readable only
+ * while the device is unlocked. The access token lives in memory and is never persisted.
+ */
+const secureOptions: SecureStore.SecureStoreOptions = {
+  keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
+};
+
+let accessToken: string | null = null;
+let refreshing: Promise<TokenResponse | null> | null = null;
+type Listener = (session: TokenResponse | null) => void;
+const listeners = new Set<Listener>();
+
+export function onSessionChange(l: Listener) {
+  listeners.add(l);
+  return () => {
+    listeners.delete(l);
+  };
+}
+
+async function setSession(session: TokenResponse | null) {
+  accessToken = session?.accessToken ?? null;
+  if (session?.refreshToken)
+    await SecureStore.setItemAsync(REFRESH_KEY, session.refreshToken, secureOptions);
+  if (!session) await SecureStore.deleteItemAsync(REFRESH_KEY, secureOptions);
+  for (const l of listeners) l(session);
+}
+
+async function request(path: string, init: RequestInit): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  try {
+    return await fetch(`${apiBaseUrl()}${path}`, { ...init, signal: controller.signal });
+  } catch {
+    throw new ApiError(
+      0,
+      'network_error',
+      'No connection to Building Desk. Check your internet and try again.',
+    );
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function parseError(res: Response): Promise<ApiError> {
+  const body = await res.json().catch(() => null);
+  if (body && typeof body.code === 'string') {
+    return new ApiError(
+      res.status,
+      body.code,
+      body.title ?? 'Something went wrong',
+      body.errors ?? [],
+    );
+  }
+  return new ApiError(res.status, 'http_error', 'Something went wrong. Try again.');
+}
+
+async function authenticate(path: string, body: unknown) {
+  const res = await request(path, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ ...(body as object), client: 'mobile' }),
+  });
+  if (!res.ok) throw await parseError(res);
+  const session = (await res.json()) as TokenResponse;
+  if (session.user.role !== 'tenant') {
+    await request('/v1/auth/logout', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ refreshToken: session.refreshToken }),
+    }).catch(() => {});
+    throw new ApiError(
+      403,
+      'tenant_only',
+      'This app is for tenants. Building staff use the web portal.',
+    );
+  }
+  await setSession(session);
+  return session;
+}
+
+export const signIn = (email: string, password: string) =>
+  authenticate('/v1/auth/login', { email, password });
+
+export const acceptInvite = (code: string, email: string, password: string) =>
+  authenticate('/v1/auth/invites/accept', { code, email, password });
+
+/**
+ * Exchanges the stored refresh token for new tokens. Callers share one in-flight refresh,
+ * so parallel requests never present the same token twice.
+ */
+export function refreshSession(): Promise<TokenResponse | null> {
+  refreshing ??= (async () => {
+    try {
+      const stored = await SecureStore.getItemAsync(REFRESH_KEY, secureOptions);
+      if (!stored) {
+        await setSession(null);
+        return null;
+      }
+      const res = await request('/v1/auth/refresh', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ refreshToken: stored }),
+      });
+      if (res.status === 401) {
+        await setSession(null);
+        return null;
+      }
+      if (!res.ok) throw await parseError(res);
+      const session = (await res.json()) as TokenResponse;
+      await setSession(session);
+      return session;
+    } finally {
+      refreshing = null;
+    }
+  })();
+  return refreshing;
+}
+
+export async function signOut() {
+  const stored = await SecureStore.getItemAsync(REFRESH_KEY, secureOptions);
+  if (stored) {
+    await request('/v1/auth/logout', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ refreshToken: stored }),
+    }).catch(() => {});
+  }
+  await setSession(null);
+}
+
+type Options = { method?: string; body?: unknown; headers?: Record<string, string> };
+
+export async function api<T>(path: string, opts: Options = {}, retried = false): Promise<T> {
+  if (!accessToken && !retried) await refreshSession();
+  const headers: Record<string, string> = { ...opts.headers };
+  if (accessToken) headers.authorization = `Bearer ${accessToken}`;
+  if (opts.body !== undefined) headers['content-type'] = 'application/json';
+
+  const res = await request(`/v1${path}`, {
+    method: opts.method ?? 'GET',
+    headers,
+    body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+  });
+  if (res.status === 401 && !retried) {
+    const session = await refreshSession();
+    if (session) return api<T>(path, opts, true);
+  }
+  if (!res.ok) throw await parseError(res);
+  if (res.status === 204) return undefined as T;
+  return (await res.json()) as T;
+}
