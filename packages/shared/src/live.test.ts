@@ -112,6 +112,40 @@ describe('connectLive', () => {
     expect(h.fetch).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps trying when no token can be had yet (offline at launch), and stops when signed out', async () => {
+    const fetch = vi.fn(async () => sse('event: ready\ndata: {}\n\n', true));
+    const statuses: LiveStatus[] = [];
+    let attempts = 0;
+    const stop = connectLive({
+      url: '/v1/events',
+      fetch,
+      getAccessToken: async () => {
+        attempts++;
+        if (attempts < 3) throw new Error('offline');
+        return 't1';
+      },
+      refresh: async () => true,
+      onEvent: () => {},
+      onStatus: (s) => statuses.push(s),
+      minDelayMs: 5,
+      maxDelayMs: 20,
+    });
+    await until(() => statuses.includes('live'));
+    expect(attempts).toBe(3);
+    stop();
+
+    const signedOut = vi.fn();
+    connectLive({
+      url: '/v1/events',
+      fetch: signedOut,
+      getAccessToken: async () => null,
+      refresh: async () => true,
+      onEvent: () => {},
+    });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(signedOut).not.toHaveBeenCalled();
+  });
+
   it('backs off after network errors and server errors', async () => {
     const h = harness([status(503), status(502), sse('event: ready\ndata: {}\n\n', true)]);
     await until(() => h.statuses.includes('live'));

@@ -31,7 +31,8 @@ export function useLiveUpdates() {
       getAccessToken: async () => {
         const token = currentAccessToken();
         if (token) return token;
-        return (await refreshSession().catch(() => null))?.accessToken ?? null;
+        // Throws while the server cannot be reached, so the stream retries; null means signed out.
+        return (await refreshSession())?.accessToken ?? null;
       },
       refresh: async () => {
         try {

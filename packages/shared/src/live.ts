@@ -131,7 +131,15 @@ export function connectLive(options: LiveOptions): () => void {
   (async () => {
     while (!stopped) {
       options.onStatus?.('connecting');
-      const token = await options.getAccessToken();
+      let token: string | null;
+      try {
+        token = await options.getAccessToken();
+      } catch {
+        // Could not get a token right now (offline at launch, server down): try again later.
+        if (stopped) break;
+        await backoff();
+        continue;
+      }
       if (!token || stopped) break;
       let response: Awaited<ReturnType<FetchLike>>;
       try {
