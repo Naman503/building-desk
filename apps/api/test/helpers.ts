@@ -1,0 +1,88 @@
+import { afterAll, beforeEach, inject } from 'vitest';
+import { createApp } from '../src/app';
+import { createDb } from '../src/db/client';
+import {
+  DEMO_PASSWORD,
+  DEMO_USERS,
+  type DemoUserKey,
+  resetDatabase,
+  seedDemoData,
+} from '../src/db/seed-data';
+import { loadEnv } from '../src/env';
+import { hashPassword } from '../src/lib/crypto';
+import { createLogger } from '../src/lib/logger';
+
+export const TEST_ORIGIN = 'http://localhost:5173';
+
+/**
+ * A fresh, seeded database before every test and an app instance wired to it.
+ * Call once at the top of a test file.
+ */
+export function setupTestApp(envOverrides: Record<string, string> = {}) {
+  const env = loadEnv({
+    NODE_ENV: 'test',
+    DATABASE_URL: inject('databaseUrl'),
+    JWT_SECRET: 'test-secret-that-is-at-least-32-characters-long',
+    CORS_ORIGINS: TEST_ORIGIN,
+    LOG_LEVEL: 'silent',
+    ...envOverrides,
+  });
+  const { db, pool } = createDb(env.DATABASE_URL);
+  const ctx = {
+    env,
+    db,
+    app: createApp({ db, env, logger: createLogger('silent') }),
+    seed: undefined as unknown as Awaited<ReturnType<typeof seedDemoData>>,
+  };
+  const passwordHash = hashPassword(DEMO_PASSWORD);
+
+  beforeEach(async () => {
+    // A new app per test, so in-memory rate limits start empty.
+    ctx.app = createApp({ db, env, logger: createLogger('silent') });
+    await resetDatabase(db);
+    ctx.seed = await seedDemoData(db, { passwordHash: await passwordHash });
+  });
+  afterAll(() => pool.end());
+
+  return ctx;
+}
+
+type App = ReturnType<typeof createApp>;
+
+export function api(app: App) {
+  const call = async (
+    method: string,
+    path: string,
+    opts: { token?: string; body?: unknown; headers?: Record<string, string> } = {},
+  ) => {
+    const headers: Record<string, string> = { ...opts.headers };
+    if (opts.token) headers.authorization = `Bearer ${opts.token}`;
+    if (opts.body !== undefined) headers['content-type'] = 'application/json';
+    const res = await app.request(path, {
+      method,
+      headers,
+      body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+    });
+    const text = await res.text();
+    // biome-ignore lint/suspicious/noExplicitAny: test responses are asserted field by field
+    const json: any = text ? JSON.parse(text) : null;
+    return { status: res.status, json, headers: res.headers };
+  };
+  return {
+    get: (path: string, token?: string) => call('GET', path, { token }),
+    post: (path: string, body?: unknown, token?: string, headers?: Record<string, string>) =>
+      call('POST', path, { body, token, headers }),
+    patch: (path: string, body?: unknown, token?: string) => call('PATCH', path, { body, token }),
+    delete: (path: string, token?: string) => call('DELETE', path, { token }),
+  };
+}
+
+export async function loginAs(app: App, who: DemoUserKey) {
+  const res = await api(app).post('/v1/auth/login', {
+    email: DEMO_USERS[who].email,
+    password: DEMO_PASSWORD,
+    client: 'mobile',
+  });
+  if (res.status !== 200) throw new Error(`Login failed for ${who}: ${res.status}`);
+  return res.json as { accessToken: string; refreshToken: string; user: { id: string } };
+}
