@@ -34,7 +34,7 @@ const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
 const fetchMock = jest.fn<Promise<Response>, [string, RequestInit]>();
-global.fetch = fetchMock as unknown as typeof fetch;
+globalThis.fetch = fetchMock as unknown as typeof fetch;
 
 beforeEach(async () => {
   fetchMock.mockReset();
