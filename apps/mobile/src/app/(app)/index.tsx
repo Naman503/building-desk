@@ -1,0 +1,152 @@
+import { CATEGORY_LABELS, type RequestSummary } from '@building-desk/shared';
+import { Link, Stack, useRouter } from 'expo-router';
+import { useState } from 'react';
+import { FlatList, Pressable, RefreshControl, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Button, CenterMessage, Loading, StatusPill } from '../../components/ui';
+import { timeAgo } from '../../lib/format';
+import { useMyRequests } from '../../lib/queries';
+import { colors, urgencyColor } from '../../lib/theme';
+
+const SCOPES = [
+  { key: 'active', label: 'Active' },
+  { key: 'all', label: 'All' },
+] as const;
+
+function RequestRow({ item }: { item: RequestSummary }) {
+  return (
+    <Link href={{ pathname: '/requests/[id]', params: { id: item.id } }} asChild>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${item.title}, ${item.status.replace('_', ' ')}`}
+        style={({ pressed }) => ({
+          backgroundColor: pressed ? '#EEF1F5' : colors.panel,
+          borderRadius: 14,
+          borderWidth: 1,
+          borderColor: colors.line,
+          padding: 16,
+          flexDirection: 'row',
+          gap: 12,
+        })}
+      >
+        <View style={{ width: 4, borderRadius: 2, backgroundColor: urgencyColor[item.urgency] }} />
+        <View style={{ flex: 1, gap: 6 }}>
+          <Text style={{ fontSize: 17, fontWeight: '600', color: colors.ink }} numberOfLines={2}>
+            {item.title}
+          </Text>
+          <Text style={{ fontSize: 14, color: colors.muted }}>
+            {item.ref} · {CATEGORY_LABELS[item.category]} · {timeAgo(item.updatedAt)}
+          </Text>
+          <StatusPill status={item.status} />
+        </View>
+      </Pressable>
+    </Link>
+  );
+}
+
+export default function MyRequestsScreen() {
+  const [scope, setScope] = useState<'active' | 'all'>('active');
+  const query = useMyRequests(scope);
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const items = query.data?.pages.flatMap((p) => p.items) ?? [];
+
+  return (
+    <View style={{ flex: 1 }}>
+      <Stack.Screen
+        options={{
+          headerRight: () => (
+            <Link href="/profile" asChild>
+              <Pressable accessibilityRole="button" hitSlop={8}>
+                <Text style={{ color: colors.teal, fontSize: 17 }}>Account</Text>
+              </Pressable>
+            </Link>
+          ),
+        }}
+      />
+      <FlatList
+        contentInsetAdjustmentBehavior="automatic"
+        data={items}
+        keyExtractor={(r) => r.id}
+        renderItem={({ item }) => <RequestRow item={item} />}
+        contentContainerStyle={{ padding: 16, gap: 10, paddingBottom: 120, flexGrow: 1 }}
+        refreshControl={
+          <RefreshControl
+            refreshing={query.isRefetching}
+            onRefresh={() => void query.refetch()}
+            tintColor={colors.teal}
+          />
+        }
+        onEndReached={() => query.hasNextPage && !query.isFetchingNextPage && query.fetchNextPage()}
+        ListHeaderComponent={
+          <View
+            style={{
+              flexDirection: 'row',
+              backgroundColor: '#E8EBF0',
+              borderRadius: 10,
+              padding: 3,
+              marginBottom: 6,
+            }}
+          >
+            {SCOPES.map((s) => (
+              <Pressable
+                key={s.key}
+                onPress={() => setScope(s.key)}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: scope === s.key }}
+                style={{
+                  flex: 1,
+                  paddingVertical: 8,
+                  borderRadius: 8,
+                  alignItems: 'center',
+                  backgroundColor: scope === s.key ? colors.panel : 'transparent',
+                }}
+              >
+                <Text
+                  style={{
+                    fontSize: 15,
+                    fontWeight: '600',
+                    color: scope === s.key ? colors.ink : colors.muted,
+                  }}
+                >
+                  {s.label}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        }
+        ListEmptyComponent={
+          query.isPending ? (
+            <Loading label="Loading your requests" />
+          ) : query.isError ? (
+            <CenterMessage
+              title="Could not load your requests"
+              body={query.error.message}
+              action={
+                <Button title="Try again" variant="secondary" onPress={() => query.refetch()} />
+              }
+            />
+          ) : (
+            <CenterMessage
+              title={scope === 'active' ? 'Nothing open right now' : 'No requests yet'}
+              body="If something in your home needs fixing, report it and the building team will pick it up."
+            />
+          )
+        }
+        ListFooterComponent={
+          query.isFetchingNextPage ? <Loading label="Loading more" /> : undefined
+        }
+      />
+      <View
+        style={{
+          position: 'absolute',
+          left: 16,
+          right: 16,
+          bottom: insets.bottom + 12,
+        }}
+      >
+        <Button title="Report a problem" onPress={() => router.push('/new')} />
+      </View>
+    </View>
+  );
+}
