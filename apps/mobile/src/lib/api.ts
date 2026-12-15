@@ -1,4 +1,4 @@
-import type { TokenResponse } from '@building-desk/shared';
+import { type TokenResponse, type User, userSchema } from '@building-desk/shared';
 import * as SecureStore from 'expo-secure-store';
 import { apiBaseUrl } from './config';
 
@@ -18,6 +18,7 @@ export class ApiError extends Error {
 }
 
 const REFRESH_KEY = 'bd.refreshToken';
+const USER_KEY = 'bd.user';
 const TIMEOUT_MS = 15_000;
 
 /**
@@ -45,10 +46,30 @@ export function onSessionChange(l: Listener) {
 
 async function setSession(session: TokenResponse | null) {
   accessToken = session?.accessToken ?? null;
-  if (session?.refreshToken)
-    await SecureStore.setItemAsync(REFRESH_KEY, session.refreshToken, secureOptions);
-  if (!session) await SecureStore.deleteItemAsync(REFRESH_KEY, secureOptions);
+  if (session) {
+    if (session.refreshToken)
+      await SecureStore.setItemAsync(REFRESH_KEY, session.refreshToken, secureOptions);
+    await SecureStore.setItemAsync(USER_KEY, JSON.stringify(session.user), secureOptions);
+  } else {
+    await SecureStore.deleteItemAsync(REFRESH_KEY, secureOptions);
+    await SecureStore.deleteItemAsync(USER_KEY, secureOptions);
+  }
   for (const l of listeners) l(session);
+}
+
+/**
+ * The profile saved at the last successful sign-in or refresh, if a session is still stored.
+ * Lets the app open offline: the tenant sees cached screens and can queue reports, and the
+ * tokens are refreshed on the first request that reaches the server.
+ */
+export async function storedUser(): Promise<User | null> {
+  const [token, raw] = await Promise.all([
+    SecureStore.getItemAsync(REFRESH_KEY, secureOptions),
+    SecureStore.getItemAsync(USER_KEY, secureOptions),
+  ]);
+  if (!token || !raw) return null;
+  const parsed = userSchema.safeParse(JSON.parse(raw));
+  return parsed.success ? parsed.data : null;
 }
 
 async function request(path: string, init: RequestInit): Promise<Response> {

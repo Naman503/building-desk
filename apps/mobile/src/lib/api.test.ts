@@ -1,5 +1,5 @@
 import * as SecureStore from 'expo-secure-store';
-import { ApiError, api, onSessionChange, refreshSession, signIn, signOut } from './api';
+import { ApiError, api, onSessionChange, refreshSession, signIn, signOut, storedUser } from './api';
 
 jest.mock('expo-secure-store', () => {
   const store = new Map<string, string>();
@@ -129,4 +129,27 @@ test('problem+json errors keep their code and field errors', async () => {
     code: 'validation_failed',
     fieldErrors: [{ path: 'title', message: 'Too short' }],
   });
+});
+
+test('the profile is kept with the session so the app can open offline, and goes on sign-out', async () => {
+  fetchMock.mockResolvedValueOnce(json(200, session(1)));
+  await signIn('ana@example.com', 'secret-password-1');
+  expect(await storedUser()).toEqual(tenant);
+
+  fetchMock.mockRejectedValueOnce(new TypeError('Network request failed'));
+  await expect(refreshSession()).rejects.toMatchObject({ status: 0 });
+  expect(await storedUser()).toEqual(tenant);
+
+  fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+  await signOut();
+  expect(await storedUser()).toBeNull();
+});
+
+test('a revoked session found at refresh also removes the stored profile', async () => {
+  fetchMock.mockResolvedValueOnce(json(200, session(1)));
+  await signIn('ana@example.com', 'secret-password-1');
+
+  fetchMock.mockResolvedValueOnce(json(401, { type: 'about:blank', code: 'invalid_token' }));
+  expect(await refreshSession()).toBeNull();
+  expect(await storedUser()).toBeNull();
 });
