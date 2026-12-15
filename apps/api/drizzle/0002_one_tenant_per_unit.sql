@@ -1,0 +1,3 @@
+CREATE UNIQUE INDEX "invites_one_pending_per_unit_uq" ON "invites" USING btree ("unit_id") WHERE "invites"."used_at" is null and "invites"."revoked_at" is null;--> statement-breakpoint
+CREATE UNIQUE INDEX "invites_one_pending_per_email_uq" ON "invites" USING btree ("email") WHERE "invites"."used_at" is null and "invites"."revoked_at" is null;--> statement-breakpoint
+CREATE UNIQUE INDEX "tenancies_one_active_per_unit_uq" ON "tenancies" USING btree ("unit_id") WHERE "tenancies"."active";

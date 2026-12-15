@@ -15,6 +15,13 @@
       "when": 1797356860607,
       "tag": "0001_event_order",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797357120778,
+      "tag": "0002_one_tenant_per_unit",
+      "breakpoints": true
     }
   ]
 }

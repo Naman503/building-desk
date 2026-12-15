@@ -106,7 +106,7 @@ const meRoute = createRoute({
   tags: ['Auth'],
   summary: 'The signed-in user',
   security: [{ bearerAuth: [] }],
-  middleware: [requireAuth] as const,
+  middleware: [requireAuth],
   responses: {
     200: { description: 'Current user', content: { 'application/json': { schema: userSchema } } },
     ...problemResponses(401),
@@ -138,8 +138,10 @@ const acceptInviteRoute = createRoute({
 export function authRoutes() {
   const app = new OpenAPIHono<AppEnv>();
 
-  // 10 attempts per email+IP and 30 per IP every 15 minutes.
+  // Every 15 minutes: 10 attempts per email from one IP, 20 per email from anywhere
+  // (stops guessing one password from many IPs) and 30 per IP (stops spraying many emails).
   const perAccount = new RateLimiter(10, 15 * 60_000);
+  const perEmail = new RateLimiter(20, 15 * 60_000);
   const perIp = new RateLimiter(30, 15 * 60_000);
   const invitesPerIp = new RateLimiter(10, 15 * 60_000);
 
@@ -157,7 +159,7 @@ export function authRoutes() {
     const { db } = c.get('deps');
 
     const accountKey = `acct:${clientIp(c)}:${email}`;
-    const retryAfter = perAccount.hit(accountKey);
+    const retryAfter = perAccount.hit(accountKey) ?? perEmail.hit(`email:${email}`);
     if (retryAfter !== null) {
       c.header('Retry-After', String(retryAfter));
       throw new HttpError(429, 'rate_limited', 'Too many attempts. Try again in a moment.');
@@ -254,6 +256,13 @@ export function authRoutes() {
       });
       if (existing) {
         throw new HttpError(409, 'account_exists', 'An account with this email already exists');
+      }
+      const occupied = await tx.query.tenancies.findFirst({
+        columns: { id: true },
+        where: and(eq(tenancies.unitId, invite.unitId), eq(tenancies.active, true)),
+      });
+      if (occupied) {
+        throw new HttpError(409, 'unit_occupied', 'This unit already has a tenant');
       }
 
       const [created] = await tx

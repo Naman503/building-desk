@@ -90,7 +90,10 @@ export const tenancies = pgTable(
     active: boolean('active').notNull().default(true),
     createdAt: createdAt(),
   },
-  (t) => [uniqueIndex('tenancies_one_active_per_user_uq').on(t.userId).where(sql`${t.active}`)],
+  (t) => [
+    uniqueIndex('tenancies_one_active_per_user_uq').on(t.userId).where(sql`${t.active}`),
+    uniqueIndex('tenancies_one_active_per_unit_uq').on(t.unitId).where(sql`${t.active}`),
+  ],
 );
 
 /** Which buildings a technician or manager works in. */
@@ -127,7 +130,16 @@ export const invites = pgTable(
       .references(() => users.id),
     createdAt: createdAt(),
   },
-  (t) => [index('invites_email_idx').on(t.email)],
+  (t) => [
+    index('invites_email_idx').on(t.email),
+    // At most one live invite per unit and per email.
+    uniqueIndex('invites_one_pending_per_unit_uq')
+      .on(t.unitId)
+      .where(sql`${t.usedAt} is null and ${t.revokedAt} is null`),
+    uniqueIndex('invites_one_pending_per_email_uq')
+      .on(t.email)
+      .where(sql`${t.usedAt} is null and ${t.revokedAt} is null`),
+  ],
 );
 
 // Sessions -------------------------------------------------------------------

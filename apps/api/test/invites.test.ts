@@ -94,3 +94,56 @@ describe('tenant onboarding', () => {
     ).toBe(401);
   });
 });
+
+describe('invite races', () => {
+  it('never puts two tenants in one unit', async () => {
+    const maya = await loginAs(ctx.app, 'maya');
+    const units = await api(ctx.app).get('/v1/units', maya.accessToken);
+    const free = units.json.find((u: { label: string }) => u.label === '3A');
+    const invite = await api(ctx.app).post(
+      '/v1/invites',
+      { unitId: free.id, name: 'A', email: 'a@example.com' },
+      maya.accessToken,
+    );
+    // A second invite for the same unit replaces the first.
+    const second = await api(ctx.app).post(
+      '/v1/invites',
+      { unitId: free.id, name: 'B', email: 'b@example.com' },
+      maya.accessToken,
+    );
+    const first = await api(ctx.app).post('/v1/auth/invites/accept', {
+      code: invite.json.code,
+      email: 'a@example.com',
+      password: 'a good password 1',
+    });
+    expect(first.status).toBe(400);
+    const ok = await api(ctx.app).post('/v1/auth/invites/accept', {
+      code: second.json.code,
+      email: 'b@example.com',
+      password: 'a good password 1',
+    });
+    expect(ok.status).toBe(200);
+  });
+
+  it('answers concurrent accepts of one code with one success and no server error', async () => {
+    const maya = await loginAs(ctx.app, 'maya');
+    const units = await api(ctx.app).get('/v1/units', maya.accessToken);
+    const free = units.json.find((u: { label: string }) => u.label === '3A');
+    const invite = await api(ctx.app).post(
+      '/v1/invites',
+      { unitId: free.id, name: 'C', email: 'c@example.com' },
+      maya.accessToken,
+    );
+    const results = await Promise.all(
+      Array.from({ length: 4 }, () =>
+        api(ctx.app).post('/v1/auth/invites/accept', {
+          code: invite.json.code,
+          email: 'c@example.com',
+          password: 'a good password 1',
+        }),
+      ),
+    );
+    expect(results.filter((r) => r.status === 200)).toHaveLength(1);
+    expect(results.every((r) => r.status < 500)).toBe(true);
+  });
+});

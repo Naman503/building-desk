@@ -1,5 +1,5 @@
 import type { Invite, Unit } from '@building-desk/shared';
-import { and, desc, eq, gt, inArray, isNull } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNull, or } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import { buildings, invites, tenancies, units, users } from '../db/schema';
 import { inviteCode, sha256 } from '../lib/crypto';
@@ -127,23 +127,30 @@ export async function createInvite(
     .where(and(eq(units.id, input.unitId), inArray(units.buildingId, scopeIds(user))));
   if (!unit) throw notFound('Unit');
 
-  const occupied = await db.query.tenancies.findFirst({
-    columns: { id: true },
-    where: and(eq(tenancies.unitId, unit.id), eq(tenancies.active, true)),
-  });
-  if (occupied) throw conflict('unit_occupied', 'This unit already has a tenant');
-  const existing = await db.query.users.findFirst({
-    columns: { id: true },
-    where: eq(users.email, input.email),
-  });
-  if (existing) throw conflict('account_exists', 'An account with this email already exists');
-
   return db.transaction(async (tx) => {
-    // One live invite per unit: a new one replaces the old.
+    const occupied = await tx.query.tenancies.findFirst({
+      columns: { id: true },
+      where: and(eq(tenancies.unitId, unit.id), eq(tenancies.active, true)),
+    });
+    if (occupied) throw conflict('unit_occupied', 'This unit already has a tenant');
+    const existing = await tx.query.users.findFirst({
+      columns: { id: true },
+      where: eq(users.email, input.email),
+    });
+    if (existing) throw conflict('account_exists', 'An account with this email already exists');
+
+    // One live invite per unit and per email: a new invite replaces the old one.
+    // Partial unique indexes back this up if two managers invite at the same moment.
     await tx
       .update(invites)
       .set({ revokedAt: new Date() })
-      .where(and(eq(invites.unitId, unit.id), isNull(invites.usedAt), isNull(invites.revokedAt)));
+      .where(
+        and(
+          or(eq(invites.unitId, unit.id), eq(invites.email, input.email)),
+          isNull(invites.usedAt),
+          isNull(invites.revokedAt),
+        ),
+      );
 
     const code = inviteCode();
     const expiresAt = new Date(Date.now() + INVITE_TTL_DAYS * 86_400_000);
