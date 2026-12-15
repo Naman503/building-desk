@@ -1,6 +1,7 @@
 import { Building2, ClipboardList, LogOut, Users } from 'lucide-react';
 import { NavLink, Outlet } from 'react-router';
 import { useAuth, useUser } from '../lib/auth';
+import { useLiveUpdates } from '../lib/live';
 
 const navClass = ({ isActive }: { isActive: boolean }) =>
   `flex items-center gap-2.5 rounded-md px-3 py-2 text-sm ${
@@ -12,6 +13,7 @@ const navClass = ({ isActive }: { isActive: boolean }) =>
 export function Layout() {
   const user = useUser();
   const { logout } = useAuth();
+  const live = useLiveUpdates();
 
   return (
     <div className="min-h-screen md:grid md:grid-cols-[15rem_1fr]">
@@ -33,6 +35,21 @@ export function Layout() {
           )}
         </nav>
         <div className="mt-auto hidden border-t border-white/10 pt-4 md:block">
+          <p
+            className="mb-4 flex items-center gap-2 px-2 text-xs text-white/60"
+            role="status"
+            title={
+              live === 'live'
+                ? 'Changes appear here as they happen'
+                : 'Live updates paused. Pages still refresh when you open them.'
+            }
+          >
+            <span
+              aria-hidden
+              className={`size-2 rounded-full ${live === 'live' ? 'bg-emerald-400' : 'bg-safety'}`}
+            />
+            {live === 'live' ? 'Live' : live === 'connecting' ? 'Connecting…' : 'Reconnecting…'}
+          </p>
           <p className="px-2 text-sm font-medium">{user.name}</p>
           <p className="px-2 text-xs text-white/60">
             {user.role === 'manager' ? 'Building manager' : 'Technician'}

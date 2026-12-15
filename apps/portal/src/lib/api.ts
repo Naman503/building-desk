@@ -27,6 +27,9 @@ export function onSessionChange(listener: SessionListener) {
   return () => listeners.delete(listener);
 }
 
+/** The in-memory access token, for the live updates stream. */
+export const currentAccessToken = () => accessToken;
+
 function setSession(session: TokenResponse | null) {
   accessToken = session?.accessToken ?? null;
   for (const l of listeners) l(session);
