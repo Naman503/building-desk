@@ -12,6 +12,7 @@ import { loadEnv } from '../src/env';
 import { hashPassword } from '../src/lib/crypto';
 import { createLogger } from '../src/lib/logger';
 import { type HubOptions, RealtimeHub } from '../src/realtime/hub';
+import { MemoryPhotoStore } from '../src/storage/photo-store';
 
 export const TEST_ORIGIN = 'http://localhost:5173';
 
@@ -34,18 +35,21 @@ export function setupTestApp(
   const { db, pool } = createDb(env.DATABASE_URL);
   const logger = createLogger('silent');
   const realtime = new RealtimeHub(env.DATABASE_URL, logger, hubOptions);
+  const photos = new MemoryPhotoStore();
   const ctx = {
     env,
     db,
     realtime,
-    app: createApp({ db, env, logger, realtime }),
+    photos,
+    app: createApp({ db, env, logger, realtime, photos }),
     seed: undefined as unknown as Awaited<ReturnType<typeof seedDemoData>>,
   };
   const passwordHash = hashPassword(DEMO_PASSWORD);
 
   beforeEach(async () => {
     // A new app per test, so in-memory rate limits start empty.
-    ctx.app = createApp({ db, env, logger, realtime });
+    ctx.app = createApp({ db, env, logger, realtime, photos });
+    photos.objects.clear();
     await resetDatabase(db);
     ctx.seed = await seedDemoData(db, { passwordHash: await passwordHash });
   });

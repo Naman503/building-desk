@@ -189,7 +189,13 @@ async function appWithHub(options: HubOptions) {
   hubs.push(hub);
   return {
     hub,
-    app: createApp({ db: ctx.db, env: ctx.env, logger: createLogger('silent'), realtime: hub }),
+    app: createApp({
+      db: ctx.db,
+      env: ctx.env,
+      logger: createLogger('silent'),
+      realtime: hub,
+      photos: ctx.photos,
+    }),
   };
 }
 const hubs: RealtimeHub[] = [];

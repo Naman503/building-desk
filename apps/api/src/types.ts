@@ -3,6 +3,7 @@ import type { Db } from './db/client';
 import type { Env } from './env';
 import type { Logger } from './lib/logger';
 import type { RealtimeHub } from './realtime/hub';
+import type { PhotoStore } from './storage/photo-store';
 
 /** The signed-in user, loaded fresh from the database on every request. */
 export type AuthUser = {
@@ -21,6 +22,7 @@ export type Deps = {
   env: Env;
   logger: Logger;
   realtime: RealtimeHub;
+  photos: PhotoStore;
 };
 
 export type AppEnv = {

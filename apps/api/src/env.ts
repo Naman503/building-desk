@@ -33,11 +33,22 @@ const envSchema = z.object({
   TRUST_PROXY: boolFromString,
   /** Local demo: seeds demo accounts and allows the example JWT secret. Never in real deployments. */
   DEMO_MODE: boolFromString,
+  /**
+   * S3-compatible photo storage. Leave S3_BUCKET unset in development to keep photos in memory;
+   * production refuses to start without it.
+   */
+  S3_ENDPOINT: z.url().optional(),
+  S3_REGION: z.string().default('us-east-1'),
+  S3_BUCKET: z.string().min(3).optional(),
+  S3_ACCESS_KEY_ID: z.string().optional(),
+  S3_SECRET_ACCESS_KEY: z.string().optional(),
+  S3_FORCE_PATH_STYLE: boolFromString,
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
 });
 
 export type Env = z.infer<typeof envSchema> & {
   COOKIE_SECURE: boolean;
+  S3_FORCE_PATH_STYLE: boolean;
   TRUST_PROXY: boolean;
   DEMO_MODE: boolean;
 };
@@ -56,10 +67,19 @@ export function loadEnv(source: Record<string, string | undefined> = process.env
   ) {
     throw new Error('JWT_SECRET is still the example value. Set a random secret for production.');
   }
+  if (env.S3_BUCKET && !(env.S3_ACCESS_KEY_ID && env.S3_SECRET_ACCESS_KEY)) {
+    throw new Error(
+      'S3_BUCKET is set, so S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY are needed too.',
+    );
+  }
+  if (env.NODE_ENV === 'production' && !env.S3_BUCKET) {
+    throw new Error('Set S3_BUCKET (and its credentials) so photos are stored durably.');
+  }
   return {
     ...env,
     COOKIE_SECURE: env.COOKIE_SECURE ?? env.NODE_ENV === 'production',
     TRUST_PROXY: env.TRUST_PROXY ?? false,
     DEMO_MODE: env.DEMO_MODE ?? false,
+    S3_FORCE_PATH_STYLE: env.S3_FORCE_PATH_STYLE ?? false,
   };
 }
