@@ -18,6 +18,8 @@ one HTTP API backed by Postgres. Design decisions are in @DESIGN.md.
 - Everything in Docker (API, Postgres, portal): `docker compose up --build`
 - API dev server: `pnpm --filter @building-desk/api dev` (port 3000, docs at `/docs`)
 - Tests: `pnpm test` (API tests start a throwaway Postgres in Docker)
+- End-to-end: `docker compose up --build -d`, then `pnpm e2e` (Playwright against the portal on :8080)
+- Portal dev server: `pnpm --filter @building-desk/portal dev` (port 5173, proxies `/v1` to the API on 3000)
 - Lint and format: `pnpm lint`, `pnpm format` (Biome)
 - Typecheck: `pnpm typecheck`
 - **Verify everything:** `scripts/verify.sh`
@@ -36,6 +38,7 @@ one HTTP API backed by Postgres. Design decisions are in @DESIGN.md.
 - Every protected route uses `requireAuth`, and every query is scoped to what the caller may see.
   A record the caller may not see returns 404, never 403, so its existence is not revealed.
 - Status changes go through the transition table in `packages/shared/src/transitions.ts`.
+  Assignment is its own action: it moves an open request to `assigned`.
 - Errors are `application/problem+json` via `HttpError`; never return raw error messages.
 - Never log tokens, passwords or tenant personal data. The logger redacts known fields.
 - Secrets come from environment variables only. New settings go in `.env.example` with a fake value.
