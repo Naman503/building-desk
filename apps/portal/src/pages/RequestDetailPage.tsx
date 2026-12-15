@@ -1,0 +1,432 @@
+import {
+  CATEGORIES,
+  CATEGORY_LABELS,
+  type Category,
+  type RequestDetail,
+  type RequestEvent,
+  type RequestStatus,
+  STATUS_LABELS,
+  URGENCIES,
+  URGENCY_LABELS,
+  type Urgency,
+} from '@building-desk/shared';
+import { ArrowLeft, Lock, Mail, Phone } from 'lucide-react';
+import { type FormEvent, useState } from 'react';
+import { Link, useParams } from 'react-router';
+import { StatusBadge, UrgencyLabel } from '../components/badges';
+import { Button, ErrorState, inputClass, Spinner } from '../components/ui';
+import { ApiError } from '../lib/api';
+import { formatDateTime, timeAgo } from '../lib/format';
+import {
+  useAssign,
+  useComment,
+  useRequest,
+  useStaff,
+  useTransition,
+  useTriage,
+} from '../lib/queries';
+
+/** What each move is called on its button, in the words staff use. */
+const ACTION_LABELS: Partial<Record<RequestStatus, string>> = {
+  in_progress: 'Start work',
+  on_hold: 'Put on hold',
+  resolved: 'Mark resolved',
+  closed: 'Close',
+  cancelled: 'Cancel request',
+};
+
+export function RequestDetailPage() {
+  const { id = '' } = useParams();
+  const request = useRequest(id);
+
+  if (request.isPending) return <Spinner label="Loading request" />;
+  if (request.isError) {
+    const notFound = request.error instanceof ApiError && request.error.status === 404;
+    return (
+      <div className="mx-auto max-w-5xl">
+        <BackLink />
+        <ErrorState
+          message={
+            notFound
+              ? 'This request does not exist, or it is not in your buildings.'
+              : request.error.message
+          }
+          onRetry={notFound ? undefined : () => request.refetch()}
+        />
+      </div>
+    );
+  }
+  return <Detail request={request.data} />;
+}
+
+function BackLink() {
+  return (
+    <Link
+      to="/requests"
+      className="inline-flex items-center gap-1.5 text-sm text-muted hover:text-ink"
+    >
+      <ArrowLeft className="size-4" aria-hidden />
+      All requests
+    </Link>
+  );
+}
+
+function Detail({ request: r }: { request: RequestDetail }) {
+  return (
+    <div className="mx-auto max-w-5xl">
+      <BackLink />
+      <header className="mt-4">
+        <p className="text-sm text-muted">
+          {r.ref}, reported {timeAgo(r.createdAt)} by {r.tenant.name}
+        </p>
+        <h1 className="mt-1 text-2xl font-semibold tracking-tight">{r.title}</h1>
+        <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
+          <StatusBadge status={r.status} />
+          <UrgencyLabel urgency={r.urgency} />
+          <span>{CATEGORY_LABELS[r.category]}</span>
+          <span className="text-muted">
+            {r.building.name}, unit {r.unit.label}
+            {r.location ? `, ${r.location}` : ''}
+          </span>
+        </div>
+      </header>
+
+      <div className="mt-8 grid gap-8 lg:grid-cols-[1fr_20rem]">
+        <div className="min-w-0">
+          <section aria-labelledby="desc">
+            <h2 id="desc" className="text-sm font-semibold">
+              What the tenant reported
+            </h2>
+            <p className="mt-2 whitespace-pre-wrap leading-relaxed">{r.description}</p>
+          </section>
+          <Timeline request={r} />
+        </div>
+        <aside className="space-y-4">
+          {/* An open request needs a technician before anything else. */}
+          {r.status === 'open' && r.canAssign && <AssignPanel request={r} />}
+          <StatusPanel request={r} />
+          {r.status !== 'open' && r.canAssign && <AssignPanel request={r} />}
+          {r.canEdit && <TriagePanel request={r} />}
+          <TenantPanel request={r} />
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+function Panel({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="rounded-lg border border-line bg-panel p-4">
+      <h2 className="text-sm font-semibold">{title}</h2>
+      <div className="mt-3">{children}</div>
+    </section>
+  );
+}
+
+function StatusPanel({ request: r }: { request: RequestDetail }) {
+  const transition = useTransition(r.id);
+  const [note, setNote] = useState('');
+  const [pending, setPending] = useState<RequestStatus | null>(null);
+
+  if (r.allowedTransitions.length === 0) {
+    return (
+      <Panel title="Status">
+        <p className="text-sm text-muted">
+          {r.status === 'open' && !r.assignee
+            ? 'Assign a technician to start work.'
+            : `This request is ${STATUS_LABELS[r.status].toLowerCase()}.`}
+        </p>
+      </Panel>
+    );
+  }
+
+  const run = (to: RequestStatus) => {
+    setPending(to);
+    transition.mutate(
+      { to, note: note.trim() || undefined },
+      { onSuccess: () => setNote(''), onSettled: () => setPending(null) },
+    );
+  };
+
+  return (
+    <Panel title="Move this request">
+      <label htmlFor="note" className="sr-only">
+        Note for the timeline
+      </label>
+      <textarea
+        id="note"
+        rows={2}
+        maxLength={1000}
+        placeholder="Optional note, e.g. what was done"
+        value={note}
+        onChange={(e) => setNote(e.target.value)}
+        className={`${inputClass} h-auto py-2`}
+      />
+      <div className="mt-3 flex flex-col gap-2">
+        {r.allowedTransitions.map((to, i) => (
+          <Button
+            key={to}
+            variant={to === 'cancelled' ? 'danger' : i === 0 ? 'primary' : 'secondary'}
+            busy={pending === to}
+            disabled={transition.isPending}
+            onClick={() => run(to)}
+          >
+            {ACTION_LABELS[to] ?? STATUS_LABELS[to]}
+          </Button>
+        ))}
+      </div>
+    </Panel>
+  );
+}
+
+function AssignPanel({ request: r }: { request: RequestDetail }) {
+  const staff = useStaff();
+  const assign = useAssign(r.id);
+  const [choice, setChoice] = useState(r.assignee?.id ?? '');
+
+  return (
+    <Panel title={r.assignee ? 'Technician' : 'Assign a technician'}>
+      {staff.isPending ? (
+        <p className="text-sm text-muted">Loading technicians…</p>
+      ) : staff.isError ? (
+        <p className="text-sm text-alarm">Could not load technicians.</p>
+      ) : staff.data.length === 0 ? (
+        <p className="text-sm text-muted">No technicians work in this building yet.</p>
+      ) : (
+        <div className="flex gap-2">
+          <select
+            aria-label="Technician"
+            value={choice}
+            onChange={(e) => setChoice(e.target.value)}
+            className={inputClass}
+          >
+            <option value="" disabled>
+              Choose…
+            </option>
+            {staff.data.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name} ({s.activeAssignments} active)
+              </option>
+            ))}
+          </select>
+          <Button
+            variant={r.assignee ? 'secondary' : 'primary'}
+            disabled={!choice || choice === r.assignee?.id}
+            busy={assign.isPending}
+            onClick={() => assign.mutate({ assigneeId: choice })}
+          >
+            {r.assignee ? 'Reassign' : 'Assign'}
+          </Button>
+        </div>
+      )}
+    </Panel>
+  );
+}
+
+function TriagePanel({ request: r }: { request: RequestDetail }) {
+  const triage = useTriage(r.id);
+  return (
+    <Panel title="Triage">
+      <div className="grid grid-cols-2 gap-2">
+        <label className="text-xs text-muted">
+          Urgency
+          <select
+            value={r.urgency}
+            disabled={triage.isPending}
+            onChange={(e) => triage.mutate({ urgency: e.target.value as Urgency })}
+            className={`${inputClass} mt-1 text-ink`}
+          >
+            {URGENCIES.map((u) => (
+              <option key={u} value={u}>
+                {URGENCY_LABELS[u]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="text-xs text-muted">
+          Category
+          <select
+            value={r.category}
+            disabled={triage.isPending}
+            onChange={(e) => triage.mutate({ category: e.target.value as Category })}
+            className={`${inputClass} mt-1 text-ink`}
+          >
+            {CATEGORIES.map((c) => (
+              <option key={c} value={c}>
+                {CATEGORY_LABELS[c]}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+    </Panel>
+  );
+}
+
+function TenantPanel({ request: r }: { request: RequestDetail }) {
+  return (
+    <Panel title="Tenant">
+      <p className="text-sm font-medium">{r.tenant.name}</p>
+      <p className="text-sm text-muted">
+        {r.building.name}, unit {r.unit.label}
+      </p>
+      {r.tenant.email && (
+        <a
+          href={`mailto:${r.tenant.email}`}
+          className="mt-2 flex items-center gap-2 text-sm text-teal hover:underline"
+        >
+          <Mail className="size-4" aria-hidden />
+          {r.tenant.email}
+        </a>
+      )}
+      {r.tenant.phone && (
+        <a
+          href={`tel:${r.tenant.phone.replace(/\s/g, '')}`}
+          className="mt-1 flex items-center gap-2 text-sm text-teal hover:underline"
+        >
+          <Phone className="size-4" aria-hidden />
+          {r.tenant.phone}
+        </a>
+      )}
+    </Panel>
+  );
+}
+
+function Timeline({ request: r }: { request: RequestDetail }) {
+  return (
+    <section aria-labelledby="timeline" className="mt-10">
+      <h2 id="timeline" className="text-sm font-semibold">
+        Timeline
+      </h2>
+      <ol className="relative mt-4 space-y-5 border-l-2 border-line pl-6">
+        {visibleEvents(r.events).map((e) => (
+          <li key={e.id} className="relative">
+            <span
+              aria-hidden
+              className={`absolute -left-[1.85rem] top-1.5 size-2.5 rounded-full border-2 border-paper ${
+                e.type === 'comment' ? (e.internal ? 'bg-safety' : 'bg-teal') : 'bg-muted/60'
+              }`}
+            />
+            <EventLine event={e} />
+          </li>
+        ))}
+      </ol>
+      {r.status !== 'closed' && r.status !== 'cancelled' && <CommentBox requestId={r.id} />}
+    </section>
+  );
+}
+
+/** "Assigned to Priya" already says the status moved to Assigned, so that line is dropped. */
+function visibleEvents(events: RequestEvent[]) {
+  return events.filter(
+    (e, i) =>
+      !(
+        e.type === 'status_changed' &&
+        e.data.to === 'assigned' &&
+        events[i - 1]?.type === 'assigned'
+      ),
+  );
+}
+
+function EventLine({ event: e }: { event: RequestEvent }) {
+  const who = e.actor?.name ?? 'System';
+  const when = (
+    <time dateTime={e.createdAt} title={formatDateTime(e.createdAt)} className="text-xs text-muted">
+      {timeAgo(e.createdAt)}
+    </time>
+  );
+  const data = e.data as Record<string, string | string[] | undefined>;
+
+  if (e.type === 'comment') {
+    return (
+      <div>
+        <p className="text-sm">
+          <span className="font-medium">{who}</span>{' '}
+          {e.internal && (
+            <span className="ml-1 inline-flex items-center gap-1 rounded bg-safety/20 px-1.5 py-0.5 text-xs text-[#7a5b00]">
+              <Lock className="size-3" aria-hidden />
+              Staff only
+            </span>
+          )}{' '}
+          {when}
+        </p>
+        <p className="mt-1 whitespace-pre-wrap rounded-md bg-panel px-3 py-2 text-sm shadow-[0_0_0_1px_var(--color-line)]">
+          {String(data.body ?? '')}
+        </p>
+      </div>
+    );
+  }
+
+  let text: string;
+  switch (e.type) {
+    case 'created':
+      text = 'reported this request';
+      break;
+    case 'assigned':
+      text = `assigned it to ${data.assigneeName}`;
+      break;
+    case 'status_changed':
+      text = `moved it to ${STATUS_LABELS[data.to as RequestStatus] ?? data.to}`;
+      break;
+    case 'updated':
+      text = `updated ${(data.fields as string[] | undefined)?.join(' and ') ?? 'the details'}`;
+      break;
+    case 'attachment_added':
+      text = 'added a photo';
+      break;
+    case 'marked_duplicate':
+      text = 'linked it to an earlier report';
+      break;
+  }
+  return (
+    <div>
+      <p className="text-sm">
+        <span className="font-medium">{who}</span> {text} {when}
+      </p>
+      {typeof data.note === 'string' && <p className="mt-1 text-sm text-muted">“{data.note}”</p>}
+    </div>
+  );
+}
+
+function CommentBox({ requestId }: { requestId: string }) {
+  const comment = useComment(requestId);
+  const [body, setBody] = useState('');
+  const [internal, setInternal] = useState(false);
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!body.trim()) return;
+    comment.mutate({ body: body.trim(), internal }, { onSuccess: () => setBody('') });
+  };
+
+  return (
+    <form onSubmit={submit} className="mt-6 rounded-lg border border-line bg-panel p-3">
+      <label htmlFor="comment" className="sr-only">
+        Add a comment
+      </label>
+      <textarea
+        id="comment"
+        rows={3}
+        maxLength={2000}
+        value={body}
+        onChange={(e) => setBody(e.target.value)}
+        placeholder={internal ? 'Note for staff only' : 'Write to the tenant'}
+        className="w-full resize-y bg-transparent text-sm focus:outline-none"
+      />
+      <div className="mt-2 flex items-center justify-between">
+        <label className="flex items-center gap-2 text-sm text-muted">
+          <input
+            type="checkbox"
+            checked={internal}
+            onChange={(e) => setInternal(e.target.checked)}
+            className="accent-teal"
+          />
+          Staff only
+        </label>
+        <Button type="submit" busy={comment.isPending} disabled={!body.trim()}>
+          {internal ? 'Add note' : 'Send to tenant'}
+        </Button>
+      </div>
+    </form>
+  );
+}
