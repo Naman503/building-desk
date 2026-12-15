@@ -1,7 +1,9 @@
 import {
+  type Attachment,
   CATEGORIES,
   CATEGORY_LABELS,
   type Category,
+  PHOTO_LIMITS,
   type RequestDetail,
   type RequestEvent,
   type RequestStatus,
@@ -10,16 +12,19 @@ import {
   URGENCY_LABELS,
   type Urgency,
 } from '@building-desk/shared';
-import { ArrowLeft, Lock, Mail, Phone } from 'lucide-react';
-import { type FormEvent, useState } from 'react';
+import { ArrowLeft, ImagePlus, Lock, Mail, Phone } from 'lucide-react';
+import { type ChangeEvent, type FormEvent, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { StatusBadge, UrgencyLabel } from '../components/badges';
+import { Dialog } from '../components/Dialog';
 import { Button, ErrorState, inputClass, Spinner } from '../components/ui';
 import { ApiError } from '../lib/api';
 import { formatDateTime, timeAgo } from '../lib/format';
 import {
+  useAddPhoto,
   useAssign,
   useComment,
+  usePhotoUrl,
   useRequest,
   useStaff,
   useTransition,
@@ -99,6 +104,7 @@ function Detail({ request: r }: { request: RequestDetail }) {
             </h2>
             <p className="mt-2 whitespace-pre-wrap leading-relaxed">{r.description}</p>
           </section>
+          <Photos request={r} />
           <Timeline request={r} />
         </div>
         <aside className="space-y-4">
@@ -111,6 +117,129 @@ function Detail({ request: r }: { request: RequestDetail }) {
         </aside>
       </div>
     </div>
+  );
+}
+
+function Photos({ request: r }: { request: RequestDetail }) {
+  const addPhoto = useAddPhoto(r.id);
+  const [viewing, setViewing] = useState<Attachment | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  const pick = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    // The server checks again; this only saves a slow upload that would be refused.
+    if (!(PHOTO_LIMITS.acceptedTypes as readonly string[]).includes(file.type)) {
+      setProblem('Choose a JPEG, PNG or WebP photo.');
+    } else if (file.size > PHOTO_LIMITS.maxBytes) {
+      setProblem('That photo is over 8 MB. Choose a smaller one.');
+    } else {
+      setProblem(null);
+      addPhoto.mutate(file);
+    }
+  };
+
+  if (r.attachments.length === 0 && !r.canAddPhotos) return null;
+  return (
+    <section aria-labelledby="photos" className="mt-8">
+      <div className="flex items-center justify-between">
+        <h2 id="photos" className="text-sm font-semibold">
+          Photos
+          <span className="ml-2 font-normal text-muted">
+            {r.attachments.length} of {PHOTO_LIMITS.maxPerRequest}
+          </span>
+        </h2>
+        {r.canAddPhotos && (
+          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 text-sm font-medium text-teal hover:bg-teal/10 focus-within:outline focus-within:outline-2 focus-within:outline-teal">
+            <ImagePlus className="size-4" aria-hidden />
+            {addPhoto.isPending ? 'Uploading…' : 'Add photo'}
+            <input
+              type="file"
+              accept={PHOTO_LIMITS.acceptedTypes.join(',')}
+              className="sr-only"
+              onChange={pick}
+              disabled={addPhoto.isPending}
+            />
+          </label>
+        )}
+      </div>
+      {problem && (
+        <p role="alert" className="mt-2 text-sm text-alarm">
+          {problem}
+        </p>
+      )}
+      {r.attachments.length === 0 ? (
+        <p className="mt-2 text-sm text-muted">No photos yet.</p>
+      ) : (
+        <ul className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-5">
+          {r.attachments.map((a) => (
+            <li key={a.id}>
+              <button
+                type="button"
+                onClick={() => setViewing(a)}
+                className="block aspect-square w-full overflow-hidden rounded-md bg-line/40 focus:outline-2 focus:outline-teal"
+                aria-label={`Photo added by ${a.uploadedBy.name} ${timeAgo(a.createdAt)}`}
+              >
+                <PhotoImage requestId={r.id} photo={a} size="thumb" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <Dialog
+        open={viewing !== null}
+        onOpenChange={(open) => !open && setViewing(null)}
+        title="Photo"
+        description={
+          viewing ? `Added by ${viewing.uploadedBy.name} ${timeAgo(viewing.createdAt)}` : undefined
+        }
+        wide
+      >
+        {viewing && <PhotoImage requestId={r.id} photo={viewing} size="full" />}
+      </Dialog>
+    </section>
+  );
+}
+
+function PhotoImage({
+  requestId,
+  photo,
+  size,
+}: {
+  requestId: string;
+  photo: Attachment;
+  size: 'thumb' | 'full';
+}) {
+  const { url, isError, retry } = usePhotoUrl(requestId, photo.id, size);
+  if (isError) {
+    // Thumbnails sit inside a button that opens the full photo, which retries on its own.
+    return size === 'thumb' ? (
+      <span className="flex h-full min-h-24 items-center justify-center p-2 text-center text-xs text-muted">
+        Could not load
+      </span>
+    ) : (
+      <ErrorState message="Could not load this photo." onRetry={() => retry()} />
+    );
+  }
+  if (!url) {
+    return (
+      <span
+        className="block h-full min-h-24 animate-pulse bg-line/60"
+        style={size === 'full' ? { aspectRatio: `${photo.width} / ${photo.height}` } : undefined}
+      />
+    );
+  }
+  return (
+    <img
+      src={url}
+      alt=""
+      width={size === 'full' ? photo.width : undefined}
+      height={size === 'full' ? photo.height : undefined}
+      className={
+        size === 'thumb' ? 'h-full w-full object-cover' : 'mx-auto max-h-[70vh] w-auto rounded'
+      }
+    />
   );
 }
 

@@ -94,19 +94,31 @@ export async function logout() {
   setSession(null);
 }
 
-type Options = { method?: string; body?: unknown; signal?: AbortSignal };
+type Options = {
+  method?: string;
+  /** JSON-encoded, except FormData, which is sent as multipart as it is. */
+  body?: unknown;
+  signal?: AbortSignal;
+  /** `blob` for binary responses such as photos. */
+  as?: 'json' | 'blob';
+};
 
 export async function api<T>(path: string, opts: Options = {}, retried = false): Promise<T> {
   const headers: Record<string, string> = {};
   if (accessToken) headers.authorization = `Bearer ${accessToken}`;
-  if (opts.body !== undefined) headers['content-type'] = 'application/json';
+  const isForm = opts.body instanceof FormData;
+  if (opts.body !== undefined && !isForm) headers['content-type'] = 'application/json';
 
   let res: Response;
   try {
     res = await fetch(`/v1${path}`, {
       method: opts.method ?? 'GET',
       headers,
-      body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+      body: isForm
+        ? (opts.body as FormData)
+        : opts.body === undefined
+          ? undefined
+          : JSON.stringify(opts.body),
       signal: opts.signal,
     });
   } catch (err) {
@@ -121,5 +133,6 @@ export async function api<T>(path: string, opts: Options = {}, retried = false):
   }
   if (!res.ok) throw await parseError(res);
   if (res.status === 204) return undefined as T;
+  if (opts.as === 'blob') return (await res.blob()) as T;
   return (await res.json()) as T;
 }

@@ -10,6 +10,7 @@ import type {
   Urgency,
 } from '@building-desk/shared';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { ApiError, api } from './api';
 
@@ -111,3 +112,39 @@ export const useTriage = (id: string) =>
       api<RequestDetail>(`/requests/${id}`, { method: 'PATCH', body: v }),
     'Request updated',
   );
+
+export const useAddPhoto = (id: string) =>
+  useRequestMutation(
+    id,
+    (file: File) => {
+      const form = new FormData();
+      form.append('file', file);
+      return api<RequestDetail>(`/requests/${id}/attachments`, { method: 'POST', body: form });
+    },
+    'Photo added',
+  );
+
+/**
+ * A photo as an object URL. Photos need the access token, so an <img src> cannot load them
+ * directly; they are fetched like any other API call. A stored photo never changes, so it is
+ * fetched once per session.
+ */
+export function usePhotoUrl(requestId: string, photoId: string, size: 'thumb' | 'full') {
+  const query = useQuery({
+    queryKey: ['photo', photoId, size],
+    queryFn: ({ signal }) =>
+      api<Blob>(`/requests/${requestId}/attachments/${photoId}?size=${size}`, {
+        as: 'blob',
+        signal,
+      }),
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (!query.data) return;
+    const objectUrl = URL.createObjectURL(query.data);
+    setUrl(objectUrl);
+    return () => URL.revokeObjectURL(objectUrl);
+  }, [query.data]);
+  return { url, isError: query.isError, retry: query.refetch };
+}

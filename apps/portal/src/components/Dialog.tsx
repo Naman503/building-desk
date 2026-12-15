@@ -7,9 +7,12 @@ export function Dialog({
   onOpenChange,
   title,
   description,
+  wide = false,
   children,
 }: {
   open: boolean;
+  /** For content that needs room, such as a photo. */
+  wide?: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
   description?: string;
@@ -19,7 +22,9 @@ export function Dialog({
     <RadixDialog.Root open={open} onOpenChange={onOpenChange}>
       <RadixDialog.Portal>
         <RadixDialog.Overlay className="fixed inset-0 bg-ink/40" />
-        <RadixDialog.Content className="fixed left-1/2 top-1/2 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-lg bg-panel p-6 shadow-xl">
+        <RadixDialog.Content
+          className={`fixed left-1/2 top-1/2 w-[calc(100%-2rem)] ${wide ? 'max-w-4xl' : 'max-w-md'} -translate-x-1/2 -translate-y-1/2 rounded-lg bg-panel p-6 shadow-xl`}
+        >
           <RadixDialog.Title className="text-lg font-semibold">{title}</RadixDialog.Title>
           {description ? (
             <RadixDialog.Description className="mt-1 text-sm text-muted">
