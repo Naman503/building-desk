@@ -15,10 +15,11 @@ describe('createSseParser', () => {
 const encoder = new TextEncoder();
 
 /** A response whose body is the given SSE text, optionally left open. */
-function sse(text: string, keepOpen = false) {
+function sse(text: string, keepOpen = false, contentType = 'text/event-stream') {
   return {
     status: 200,
     ok: true,
+    headers: new Headers({ 'content-type': contentType }),
     body: new ReadableStream<Uint8Array>({
       start(controller) {
         controller.enqueue(encoder.encode(text));
@@ -27,11 +28,17 @@ function sse(text: string, keepOpen = false) {
     }),
   };
 }
-const status = (code: number) => ({ status: code, ok: code < 400, body: null });
+const status = (code: number) => ({
+  status: code,
+  ok: code < 400,
+  headers: new Headers(),
+  body: null,
+});
 
 function harness(
   responses: ReturnType<typeof sse | typeof status>[],
   refreshResults: boolean[] = [],
+  minHealthyMs = 0,
 ) {
   const events: LiveEvent[] = [];
   const statuses: LiveStatus[] = [];
@@ -56,6 +63,7 @@ function harness(
     onStatus: (s) => statuses.push(s),
     minDelayMs: 5,
     maxDelayMs: 20,
+    minHealthyMs,
   });
   return { events, statuses, tokens, fetch, refresh, stop };
 }
@@ -107,6 +115,28 @@ describe('connectLive', () => {
   it('backs off after network errors and server errors', async () => {
     const h = harness([status(503), status(502), sse('event: ready\ndata: {}\n\n', true)]);
     await until(() => h.statuses.includes('live'));
+    expect(h.statuses.filter((s) => s === 'offline')).toHaveLength(2);
+    h.stop();
+  });
+
+  it('backs off when a 200 response is not an event stream (a proxy or captive portal page)', async () => {
+    const h = harness([
+      sse('<html>Sign in to Wi-Fi</html>', false, 'text/html'),
+      sse('<html>Sign in to Wi-Fi</html>', false, 'text/html'),
+      sse('event: ready\ndata: {}\n\n', true),
+    ]);
+    await until(() => h.statuses.includes('live'));
+    expect(h.statuses.filter((s) => s === 'offline')).toHaveLength(2);
+    h.stop();
+  });
+
+  it('backs off instead of looping when streams keep ending right away', async () => {
+    const h = harness(
+      [sse('event: ready\ndata: {}\n\n'), sse(''), sse('event: ready\ndata: {}\n\n', true)],
+      [],
+      10_000,
+    );
+    await until(() => h.fetch.mock.calls.length === 3);
     expect(h.statuses.filter((s) => s === 'offline')).toHaveLength(2);
     h.stop();
   });

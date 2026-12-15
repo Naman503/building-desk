@@ -45,6 +45,7 @@ type FetchLike = (
 ) => Promise<{
   status: number;
   ok: boolean;
+  headers: { get(name: string): string | null };
   body: ReadableStream<Uint8Array> | null;
 }>;
 
@@ -59,11 +60,13 @@ export type LiveOptions = {
   onStatus?: (status: LiveStatus) => void;
   minDelayMs?: number;
   maxDelayMs?: number;
+  /** A connection that ends sooner than this counts as a failure and is retried with backoff. */
+  minHealthyMs?: number;
 };
 
 /** Connects and keeps the stream open until the returned function is called. */
 export function connectLive(options: LiveOptions): () => void {
-  const { minDelayMs = 1000, maxDelayMs = 30_000 } = options;
+  const { minDelayMs = 1000, maxDelayMs = 30_000, minHealthyMs = 5000 } = options;
   const controller = new AbortController();
   let stopped = false;
   let delay = minDelayMs;
@@ -72,29 +75,40 @@ export function connectLive(options: LiveOptions): () => void {
 
   const sleep = (ms: number) =>
     new Promise<void>((resolve) => {
-      const t = setTimeout(resolve, ms);
-      controller.signal.addEventListener('abort', () => {
-        clearTimeout(t);
+      const onAbort = () => {
+        clearTimeout(timer);
         resolve();
-      });
+      };
+      const timer = setTimeout(() => {
+        controller.signal.removeEventListener('abort', onAbort);
+        resolve();
+      }, ms);
+      controller.signal.addEventListener('abort', onAbort, { once: true });
     });
   const backoff = async () => {
     options.onStatus?.('offline');
-    await sleep(delay);
+    // Jitter spreads out clients that all lost the same server at once.
+    await sleep(delay * (0.5 + Math.random() * 0.5));
     delay = Math.min(delay * 2, maxDelayMs);
   };
 
   /** Reads one connection to its end. Returns 'refresh' when the session needs refreshing. */
-  async function readStream(body: ReadableStream<Uint8Array>): Promise<'ended' | 'refresh'> {
+  async function readStream(
+    body: ReadableStream<Uint8Array>,
+  ): Promise<'ended' | 'refresh' | 'failed'> {
+    const startedAt = Date.now();
+    let ready = false;
     const reader = body.getReader();
     const decoder = new TextDecoder();
     const parse = createSseParser();
     try {
       while (!stopped) {
         const { done, value } = await reader.read();
-        if (done) return 'ended';
+        // Ending before `ready`, or right after it, means something is wrong: back off.
+        if (done) return ready && Date.now() - startedAt >= minHealthyMs ? 'ended' : 'failed';
         for (const message of parse(decoder.decode(value, { stream: true }))) {
           if (message.event === 'ready') {
+            ready = true;
             options.onStatus?.('live');
             delay = minDelayMs;
             // Anything that changed while we were disconnected was not streamed.
@@ -103,8 +117,6 @@ export function connectLive(options: LiveOptions): () => void {
           } else if (message.event === 'request') {
             const data = JSON.parse(message.data) as { requestId: string; type: string };
             options.onEvent({ type: 'request', requestId: data.requestId, change: data.type });
-          } else if (message.event === 'resync') {
-            options.onEvent({ type: 'resync' });
           } else if (message.event === 'session_ended') {
             return 'refresh';
           }
@@ -139,11 +151,13 @@ export function connectLive(options: LiveOptions): () => void {
         continue;
       }
       unauthorizedInARow = 0;
-      if (!response.ok || !response.body) {
+      const isStream = response.headers.get('content-type')?.startsWith('text/event-stream');
+      if (!response.ok || !response.body || !isStream) {
+        response.body?.cancel().catch(() => {});
         await backoff();
         continue;
       }
-      let outcome: 'ended' | 'refresh';
+      let outcome: 'ended' | 'refresh' | 'failed';
       try {
         outcome = await readStream(response.body);
       } catch {
@@ -152,6 +166,7 @@ export function connectLive(options: LiveOptions): () => void {
         continue;
       }
       if (outcome === 'refresh' && !(await options.refresh())) break;
+      if (outcome === 'failed') await backoff();
       // A normal end means the access token expired: reconnect at once with a fresh one.
     }
     options.onStatus?.('offline');
