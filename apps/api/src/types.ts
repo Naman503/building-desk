@@ -2,6 +2,7 @@ import type { Role } from '@building-desk/shared';
 import type { Db } from './db/client';
 import type { Env } from './env';
 import type { Logger } from './lib/logger';
+import type { RealtimeHub } from './realtime/hub';
 
 /** The signed-in user, loaded fresh from the database on every request. */
 export type AuthUser = {
@@ -19,6 +20,7 @@ export type Deps = {
   db: Db;
   env: Env;
   logger: Logger;
+  realtime: RealtimeHub;
 };
 
 export type AppEnv = {
@@ -26,5 +28,7 @@ export type AppEnv = {
     requestId: string;
     deps: Deps;
     user: AuthUser;
+    /** The access token's session (refresh token family) and when the token expires. */
+    session: { familyId: string; expiresAt: number };
   };
 };

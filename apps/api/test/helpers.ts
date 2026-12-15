@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, inject } from 'vitest';
+import { afterAll, beforeAll, beforeEach, inject } from 'vitest';
 import { createApp } from '../src/app';
 import { createDb } from '../src/db/client';
 import {
@@ -11,6 +11,7 @@ import {
 import { loadEnv } from '../src/env';
 import { hashPassword } from '../src/lib/crypto';
 import { createLogger } from '../src/lib/logger';
+import { type HubOptions, RealtimeHub } from '../src/realtime/hub';
 
 export const TEST_ORIGIN = 'http://localhost:5173';
 
@@ -18,7 +19,10 @@ export const TEST_ORIGIN = 'http://localhost:5173';
  * A fresh, seeded database before every test and an app instance wired to it.
  * Call once at the top of a test file.
  */
-export function setupTestApp(envOverrides: Record<string, string> = {}) {
+export function setupTestApp(
+  envOverrides: Record<string, string> = {},
+  hubOptions: HubOptions = {},
+) {
   const env = loadEnv({
     NODE_ENV: 'test',
     DATABASE_URL: inject('databaseUrl'),
@@ -28,21 +32,28 @@ export function setupTestApp(envOverrides: Record<string, string> = {}) {
     ...envOverrides,
   });
   const { db, pool } = createDb(env.DATABASE_URL);
+  const logger = createLogger('silent');
+  const realtime = new RealtimeHub(env.DATABASE_URL, logger, hubOptions);
   const ctx = {
     env,
     db,
-    app: createApp({ db, env, logger: createLogger('silent') }),
+    realtime,
+    app: createApp({ db, env, logger, realtime }),
     seed: undefined as unknown as Awaited<ReturnType<typeof seedDemoData>>,
   };
   const passwordHash = hashPassword(DEMO_PASSWORD);
 
   beforeEach(async () => {
     // A new app per test, so in-memory rate limits start empty.
-    ctx.app = createApp({ db, env, logger: createLogger('silent') });
+    ctx.app = createApp({ db, env, logger, realtime });
     await resetDatabase(db);
     ctx.seed = await seedDemoData(db, { passwordHash: await passwordHash });
   });
-  afterAll(() => pool.end());
+  beforeAll(() => realtime.start());
+  afterAll(async () => {
+    await realtime.stop();
+    await pool.end();
+  });
 
   return ctx;
 }

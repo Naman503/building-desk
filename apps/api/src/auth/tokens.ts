@@ -13,6 +13,7 @@ const AUDIENCE = 'building-desk';
 const accessClaimsSchema = z.object({
   sub: z.uuid(),
   sid: z.uuid(),
+  exp: z.number().int(),
 });
 
 const key = (env: Env) => new TextEncoder().encode(env.JWT_SECRET);

@@ -4,6 +4,10 @@ import { z } from 'zod';
 import type { AppEnv } from '../types';
 
 const statusSchema = z.object({ status: z.enum(['ok', 'unavailable']) });
+const readySchema = statusSchema.extend({
+  /** Live updates degrade to manual refresh while this is reconnecting; requests still work. */
+  realtime: z.enum(['connected', 'reconnecting']),
+});
 
 export function healthRoutes() {
   const app = new OpenAPIHono<AppEnv>();
@@ -28,19 +32,21 @@ export function healthRoutes() {
       tags: ['Health'],
       summary: 'Readiness: the database is reachable',
       responses: {
-        200: { description: 'Ready', content: { 'application/json': { schema: statusSchema } } },
+        200: { description: 'Ready', content: { 'application/json': { schema: readySchema } } },
         503: {
           description: 'Not ready',
-          content: { 'application/json': { schema: statusSchema } },
+          content: { 'application/json': { schema: readySchema } },
         },
       },
     }),
     async (c) => {
+      const { db, realtime } = c.get('deps');
+      const live = realtime.isConnected ? ('connected' as const) : ('reconnecting' as const);
       try {
-        await c.get('deps').db.execute(sql`select 1`);
-        return c.json({ status: 'ok' as const }, 200);
+        await db.execute(sql`select 1`);
+        return c.json({ status: 'ok' as const, realtime: live }, 200);
       } catch {
-        return c.json({ status: 'unavailable' as const }, 503);
+        return c.json({ status: 'unavailable' as const, realtime: live }, 503);
       }
     },
   );

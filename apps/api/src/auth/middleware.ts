@@ -23,6 +23,7 @@ export const requireAuth = createMiddleware<AppEnv>(async (c, next) => {
   if (!user || !sessionActive) throw unauthorized('session_ended', 'Session ended');
 
   c.set('user', user);
+  c.set('session', { familyId: claims.sid, expiresAt: claims.exp * 1000 });
   await next();
 });
 
