@@ -1,0 +1,22 @@
+{
+  "name": "building-desk",
+  "private": true,
+  "description": "Maintenance requests for residential buildings: tenant mobile app, facility-team web portal and API.",
+  "packageManager": "pnpm@10.23.0",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "dev": "pnpm --parallel --filter ./apps/api --filter ./apps/portal dev",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "test": "pnpm -r test",
+    "verify": "scripts/verify.sh"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.11",
+    "typescript": "6.0.3"
+  }
+}
