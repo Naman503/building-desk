@@ -17,12 +17,38 @@ services:
       timeout: 3s
       retries: 10
 
+  # S3-compatible storage for photos. Published on loopback only, for running the API outside Docker.
+  storage:
+    image: chrislusf/seaweedfs:4.58
+    command:
+      - mini
+      - -dir=/data
+      - -bucket=building-desk-photos
+      # Keep the admin UI and WebDAV (no auth) on loopback inside the container.
+      - -admin.allowInsecureBind=false
+      - -webdav.allowInsecureBind=false
+    environment:
+      # The S3 identity the API uses. Demo values; set your own in .env.
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-building-desk-demo}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-demo-secret-change-me-0123456789}
+    ports:
+      - "127.0.0.1:8333:8333"
+    volumes:
+      - photo-data:/data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8333/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
   api:
     build:
       context: .
       dockerfile: apps/api/Dockerfile
     depends_on:
       db:
+        condition: service_healthy
+      storage:
         condition: service_healthy
     environment:
       NODE_ENV: production
@@ -34,6 +60,11 @@ services:
       COOKIE_SECURE: "false"
       # Seeds demo accounts and allows the example JWT secret. Remove for real deployments.
       DEMO_MODE: "true"
+      S3_ENDPOINT: http://storage:8333
+      S3_BUCKET: building-desk-photos
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-building-desk-demo}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-demo-secret-change-me-0123456789}
+      S3_FORCE_PATH_STYLE: "true"
     ports:
       # Bound to all interfaces so a phone on the same Wi-Fi can reach it.
       - "${API_PORT:-3000}:3000"
@@ -50,3 +81,4 @@ services:
 
 volumes:
   db-data:
+  photo-data:
