@@ -11,7 +11,7 @@ import NetInfo from '@react-native-community/netinfo';
 import * as Crypto from 'expo-crypto';
 import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -76,8 +76,22 @@ export default function NewRequestScreen() {
   const router = useRouter();
   const create = useCreateRequest();
   const outbox = useOutbox();
-  // One key per draft: every retry of this form reuses it, so the server creates at most one request.
-  const [idempotencyKey] = useState(() => Crypto.randomUUID());
+  // Every retry of the same report reuses its key, so the server creates it at most once. If the
+  // tenant edits the report after a failed attempt it is a different report and gets a new key;
+  // reusing the old one would be refused (422 idempotency_key_reused).
+  const draft = useRef<{ key: string; sentBody: string | null }>({
+    key: Crypto.randomUUID(),
+    sentBody: null,
+  });
+  const keyFor = (body: object) => {
+    const json = JSON.stringify(body);
+    if (draft.current.sentBody !== null && draft.current.sentBody !== json) {
+      draft.current = { key: Crypto.randomUUID(), sentBody: null };
+    }
+    draft.current.sentBody = json;
+    return draft.current.key;
+  };
+  const [checking, setChecking] = useState(false);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [location, setLocation] = useState('');
@@ -86,13 +100,14 @@ export default function NewRequestScreen() {
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
 
   /** No connection: keep the report on the phone; it sends itself when the phone is back online. */
-  function saveForLater(body: Parameters<typeof outbox.add>[1]) {
+  function saveForLater(idempotencyKey: string, body: Parameters<typeof outbox.add>[1]) {
     outbox.add(idempotencyKey, body);
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
     router.dismiss();
   }
 
   async function submit() {
+    if (checking || create.isPending) return;
     const parsed = createRequestBodySchema.safeParse({
       title,
       description,
@@ -110,9 +125,11 @@ export default function NewRequestScreen() {
       return;
     }
     setErrors({});
-    const net = await NetInfo.fetch();
+    const idempotencyKey = keyFor(parsed.data);
+    setChecking(true);
+    const net = await NetInfo.fetch().finally(() => setChecking(false));
     if (net.isConnected === false && outbox.ready) {
-      saveForLater(parsed.data);
+      saveForLater(idempotencyKey, parsed.data);
       return;
     }
     create.mutate(
@@ -125,7 +142,7 @@ export default function NewRequestScreen() {
         },
         onError: (err) => {
           if (err instanceof ApiError && err.isNetwork && outbox.ready) {
-            saveForLater(parsed.data);
+            saveForLater(idempotencyKey, parsed.data);
             return;
           }
           if (err instanceof ApiError && err.fieldErrors.length > 0) {
@@ -263,7 +280,7 @@ export default function NewRequestScreen() {
         ) : null}
         <Button
           title={create.isPending ? 'Sending…' : 'Send report'}
-          busy={create.isPending}
+          busy={create.isPending || checking}
           onPress={submit}
         />
       </ScrollView>
