@@ -1,4 +1,6 @@
 {
   "extends": "../../tsconfig.base.json",
+  // fetch streams and TextDecoder: available in browsers, React Native and Node.
+  "compilerOptions": { "lib": ["ES2023", "DOM"] },
   "include": ["src"]
 }
