@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import type { DemoUserKey } from '../src/db/seed-data';
 import { api, loginAs, requestIds, setupTestApp } from './helpers';
@@ -173,6 +174,25 @@ describe('role-restricted actions', () => {
     ).toBe(404);
     expect(
       (await api(ctx.app).post(`/v1/requests/${target}/comments`, { body: 'hello' }, ana)).status,
+    ).toBe(404);
+  });
+});
+
+describe('building membership', () => {
+  it('a technician removed from a building loses access to their old assignments', async () => {
+    const ids = await requestIds(ctx.db);
+    const tom = await loginAs(ctx.app, 'tom');
+    expect((await api(ctx.app).get(`/v1/requests/${ids[1001]}`, tom.accessToken)).status).toBe(200);
+    await ctx.db.execute(sql`delete from staff_buildings where user_id = ${tom.user.id}`);
+    expect((await api(ctx.app).get(`/v1/requests/${ids[1001]}`, tom.accessToken)).status).toBe(404);
+    expect(
+      (
+        await api(ctx.app).post(
+          `/v1/requests/${ids[1001]}/transitions`,
+          { to: 'resolved' },
+          tom.accessToken,
+        )
+      ).status,
     ).toBe(404);
   });
 });

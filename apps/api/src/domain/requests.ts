@@ -14,6 +14,7 @@ import {
 } from '@building-desk/shared';
 import { and, asc, count, desc, eq, inArray, isNull, or, type SQL, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
+import { z } from 'zod';
 import type { Db, DbOrTx } from '../db/client';
 import {
   attachments,
@@ -41,13 +42,15 @@ export function visibleTo(user: AuthUser): SQL {
     case 'tenant':
       return eq(requests.tenantId, user.id);
     case 'technician':
-      return eq(requests.assigneeId, user.id);
+      // Assigned to them, and only while they still work in that building.
+      return and(eq(requests.assigneeId, user.id), inBuildings(user)) as SQL;
     case 'manager':
-      return user.buildingIds.length > 0
-        ? inArray(requests.buildingId, user.buildingIds)
-        : sql`false`;
+      return inBuildings(user);
   }
 }
+
+const inBuildings = (user: AuthUser): SQL =>
+  user.buildingIds.length > 0 ? inArray(requests.buildingId, user.buildingIds) : sql`false`;
 
 // Reading --------------------------------------------------------------------
 
@@ -71,6 +74,7 @@ const summaryColumns = {
   assigneeName: assigneeUser.name,
   duplicateOfId: duplicateOf.id,
   duplicateOfNumber: duplicateOf.number,
+  cursorTs: sql<string>`${requests.createdAt}::text`,
   attachmentCount: sql<number>`(select count(*)::int from ${attachments} where ${attachments.requestId} = ${requests.id})`,
 };
 
@@ -110,18 +114,14 @@ function toSummary(r: SummaryRow): RequestSummary {
   };
 }
 
-type Cursor = { createdAt: string; id: string };
+/** The cursor keeps the database's own timestamp text, so microsecond precision is not lost. */
+const cursorSchema = z.object({ createdAt: z.string().max(40), id: z.uuid() });
+type Cursor = z.infer<typeof cursorSchema>;
 const encodeCursor = (c: Cursor) => Buffer.from(JSON.stringify(c)).toString('base64url');
 function decodeCursor(raw: string): Cursor {
   try {
-    const c = JSON.parse(Buffer.from(raw, 'base64url').toString());
-    if (
-      typeof c.createdAt === 'string' &&
-      typeof c.id === 'string' &&
-      !Number.isNaN(Date.parse(c.createdAt))
-    ) {
-      return c;
-    }
+    const parsed = cursorSchema.safeParse(JSON.parse(Buffer.from(raw, 'base64url').toString()));
+    if (parsed.success && !Number.isNaN(Date.parse(parsed.data.createdAt))) return parsed.data;
   } catch {
     // fall through
   }
@@ -166,7 +166,7 @@ export async function listRequests(db: Db, user: AuthUser, query: ListRequestsQu
     items: page.map(toSummary),
     nextCursor:
       rows.length > query.limit && last
-        ? encodeCursor({ createdAt: last.createdAt.toISOString(), id: last.id })
+        ? encodeCursor({ createdAt: last.cursorTs, id: last.id })
         : null,
   };
 }
@@ -458,10 +458,15 @@ export async function assignRequest(
     if (current.assigneeId === assignee.id) return;
 
     const nextStatus = current.status === 'open' ? 'assigned' : current.status;
-    await tx
+    // Guarded on the status we read, so a concurrent transition is not silently undone.
+    const updated = await tx
       .update(requests)
       .set({ assigneeId: assignee.id, status: nextStatus })
-      .where(eq(requests.id, id));
+      .where(and(eq(requests.id, id), eq(requests.status, current.status)))
+      .returning({ id: requests.id });
+    if (updated.length === 0) {
+      throw conflict('stale_status', 'The request changed. Reload and try again.');
+    }
     await tx.insert(requestEvents).values({
       requestId: id,
       actorId: user.id,

@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import { api, loginAs, requestIds, setupTestApp } from './helpers';
 
@@ -339,6 +340,41 @@ describe('listing', () => {
     expect(new Set(all).size).toBe(4);
 
     expect((await get('cursor=garbage')).status).toBe(400);
+    const badId = Buffer.from(JSON.stringify({ createdAt: '2026-01-01', id: 'x' })).toString(
+      'base64url',
+    );
+    expect((await get(`cursor=${badId}`)).status).toBe(400);
+  });
+
+  it('does not skip rows created in the same millisecond across pages', async () => {
+    const maya = await loginAs(ctx.app, 'maya');
+    // Five requests with timestamps that differ only in microseconds.
+    await ctx.db.execute(sql`
+      update maintenance_requests
+      set created_at = timestamptz '2026-12-01 10:00:00.123000+00' + (number - 1000) * interval '1 microsecond'`);
+    const seen: string[] = [];
+    let cursor: string | null = null;
+    do {
+      const res = await api(ctx.app).get(
+        `/v1/requests?limit=2${cursor ? `&cursor=${cursor}` : ''}`,
+        maya.accessToken,
+      );
+      seen.push(...res.json.items.map((r: { ref: string }) => r.ref));
+      cursor = res.json.nextCursor;
+    } while (cursor);
+    expect(seen.sort()).toEqual(['BD-1001', 'BD-1002', 'BD-1003', 'BD-1004']);
+  });
+
+  it('treats %, _ and backslash in search as plain text', async () => {
+    const maya = await loginAs(ctx.app, 'maya');
+    for (const q of ['%', '_', '\\', '%25%25']) {
+      const res = await api(ctx.app).get(
+        `/v1/requests?q=${encodeURIComponent(q)}`,
+        maya.accessToken,
+      );
+      expect(res.status).toBe(200);
+      expect(res.json.items).toHaveLength(0);
+    }
   });
 
   it('returns dashboard stats scoped to the manager', async () => {
@@ -354,5 +390,35 @@ describe('listing', () => {
     });
     expect(res.json.unassigned).toBe(1);
     expect(res.json.medianResolutionHours).toBe(48);
+  });
+});
+
+describe('concurrent changes', () => {
+  it('does not let a reassignment undo a status change made at the same moment', async () => {
+    const ids = await requestIds(ctx.db);
+    const maya = await loginAs(ctx.app, 'maya');
+    const tom = await loginAs(ctx.app, 'tom');
+    const staff = await api(ctx.app).get('/v1/staff', maya.accessToken);
+    const priya = staff.json.find((s: { name: string }) => s.name === 'Priya Nair');
+    const [resolve, reassign] = await Promise.all([
+      api(ctx.app).post(
+        `/v1/requests/${ids[1001]}/transitions`,
+        { to: 'resolved' },
+        tom.accessToken,
+      ),
+      api(ctx.app).post(
+        `/v1/requests/${ids[1001]}/assign`,
+        { assigneeId: priya.id },
+        maya.accessToken,
+      ),
+    ]);
+    const final = await api(ctx.app).get(`/v1/requests/${ids[1001]}`, maya.accessToken);
+    // Whichever ran second either applied on top of the first or was refused; nothing is lost.
+    if (resolve.status === 200) expect(final.json.status).toBe('resolved');
+    expect([200, 409]).toContain(reassign.status);
+    const statusEvents = final.json.events.filter(
+      (e: { type: string }) => e.type === 'status_changed',
+    );
+    expect(statusEvents.at(-1).data.to).toBe(final.json.status);
   });
 });
