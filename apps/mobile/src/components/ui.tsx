@@ -79,6 +79,22 @@ export function CenterMessage({
   );
 }
 
+/** Shown above data kept from earlier when refreshing it failed (usually: offline). */
+export function StaleNotice({ onRetry }: { onRetry: () => void }) {
+  return (
+    <Pressable
+      onPress={onRetry}
+      accessibilityRole="button"
+      accessibilityHint="Tries to load the latest information again"
+      style={styles.staleNotice}
+    >
+      <Text style={styles.staleText}>
+        Showing what was loaded earlier. Could not reach Building Desk. Tap to try again.
+      </Text>
+    </Pressable>
+  );
+}
+
 export function Loading({ label }: { label: string }) {
   return (
     <View style={styles.center} accessibilityLabel={label}>
@@ -88,6 +104,14 @@ export function Loading({ label }: { label: string }) {
 }
 
 export const styles = StyleSheet.create({
+  staleNotice: {
+    backgroundColor: '#FBF3DC',
+    borderColor: '#EBD596',
+    borderWidth: 1,
+    borderRadius: 10,
+    padding: 12,
+  },
+  staleText: { fontSize: 14, color: '#6B5310' },
   button: {
     height: 50,
     borderRadius: 12,

@@ -3,7 +3,7 @@ import { Stack, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { FlatList, Pressable, RefreshControl, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Button, CenterMessage, Loading, StatusPill } from '../../components/ui';
+import { Button, CenterMessage, Loading, StaleNotice, StatusPill } from '../../components/ui';
 import { timeAgo } from '../../lib/format';
 import { useOutbox } from '../../lib/offline';
 import type { OutboxItem } from '../../lib/outbox';
@@ -161,6 +161,9 @@ export default function MyRequestsScreen() {
                 </Pressable>
               ))}
             </View>
+            {query.isError && items.length > 0 ? (
+              <StaleNotice onRetry={() => void query.refetch()} />
+            ) : null}
             {outbox.items.map((item) => (
               <OutboxRow key={item.key} item={item} outbox={outbox} />
             ))}

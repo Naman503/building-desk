@@ -26,8 +26,12 @@ export function useMyRequests(scope: 'active' | 'all') {
   });
 }
 
-export const useRequest = (id: string) =>
-  useQuery({ queryKey: keys.detail(id), queryFn: () => api<RequestDetail>(`/requests/${id}`) });
+export const useRequest = (id: string, enabled = true) =>
+  useQuery({
+    queryKey: keys.detail(id),
+    queryFn: () => api<RequestDetail>(`/requests/${encodeURIComponent(id)}`),
+    enabled,
+  });
 
 function useRequestMutation<V>(id: string, run: (v: V) => Promise<RequestDetail>) {
   const qc = useQueryClient();
@@ -42,12 +46,18 @@ function useRequestMutation<V>(id: string, run: (v: V) => Promise<RequestDetail>
 
 export const useTransition = (id: string) =>
   useRequestMutation(id, (v: { to: RequestStatus; note?: string }) =>
-    api<RequestDetail>(`/requests/${id}/transitions`, { method: 'POST', body: v }),
+    api<RequestDetail>(`/requests/${encodeURIComponent(id)}/transitions`, {
+      method: 'POST',
+      body: v,
+    }),
   );
 
 export const useComment = (id: string) =>
   useRequestMutation(id, (body: string) =>
-    api<RequestDetail>(`/requests/${id}/comments`, { method: 'POST', body: { body } }),
+    api<RequestDetail>(`/requests/${encodeURIComponent(id)}/comments`, {
+      method: 'POST',
+      body: { body },
+    }),
   );
 
 /**

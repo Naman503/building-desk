@@ -18,7 +18,15 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { Button, CenterMessage, Loading, StatusPill, styles } from '../../../components/ui';
+import { z } from 'zod';
+import {
+  Button,
+  CenterMessage,
+  Loading,
+  StaleNotice,
+  StatusPill,
+  styles,
+} from '../../../components/ui';
 import { ApiError } from '../../../lib/api';
 import { timeAgo } from '../../../lib/format';
 import { useComment, useRequest, useTransition } from '../../../lib/queries';
@@ -214,10 +222,20 @@ function CommentBox({ id }: { id: string }) {
 
 export default function RequestDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const query = useRequest(id);
+  // The id comes from the route, which a deep link controls: only a UUID reaches the API.
+  const validId = z.uuid().safeParse(id).success;
+  const query = useRequest(id, validId);
 
+  if (!validId) {
+    return (
+      <CenterMessage
+        title="Request not found"
+        body="It may have been removed, or it belongs to another account."
+      />
+    );
+  }
   if (query.isPending) return <Loading label="Loading request" />;
-  if (query.isError) {
+  if (query.isError && !query.data) {
     const notFound = query.error instanceof ApiError && query.error.status === 404;
     return (
       <CenterMessage
@@ -257,6 +275,7 @@ export default function RequestDetailScreen() {
           />
         }
       >
+        {query.isError ? <StaleNotice onRetry={() => void query.refetch()} /> : null}
         <View style={{ gap: 10 }}>
           <StatusPill status={r.status} />
           <Text style={{ fontSize: 24, fontWeight: '700', color: colors.ink }}>{r.title}</Text>
