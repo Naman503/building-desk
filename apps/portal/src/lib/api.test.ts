@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ApiError, api, login } from './api';
+import { ApiError, api, currentAccessToken, login, refreshSession } from './api';
 
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -74,5 +74,18 @@ describe('api client', () => {
   it('turns a network failure into a readable error', async () => {
     fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
     await expect(api('/requests')).rejects.toMatchObject({ code: 'network_error' });
+  });
+
+  it('keeps the session when the refresh endpoint has a server error', async () => {
+    fetchMock.mockResolvedValueOnce(json(200, session('t1')));
+    await login('m@example.com', 'pw');
+    fetchMock.mockResolvedValueOnce(json(503, { code: 'unavailable', title: 'Down' }));
+
+    await expect(refreshSession()).resolves.toBeNull();
+    expect(currentAccessToken()).toBe('t1');
+
+    fetchMock.mockResolvedValueOnce(json(401, { code: 'invalid_token', title: 'Invalid' }));
+    await expect(refreshSession()).resolves.toBeNull();
+    expect(currentAccessToken()).toBeNull();
   });
 });

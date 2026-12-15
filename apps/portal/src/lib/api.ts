@@ -48,10 +48,13 @@ export function refreshSession(): Promise<TokenResponse | null> {
   refreshing ??= (async () => {
     try {
       const res = await fetch('/v1/auth/refresh', { method: 'POST', credentials: 'same-origin' });
-      if (!res.ok) {
+      // Only a refused session signs the user out; a server error is treated like a network
+      // blip, so a brief outage does not log everyone out.
+      if (res.status === 401 || res.status === 403) {
         setSession(null);
         return null;
       }
+      if (!res.ok) return null;
       const session = (await res.json()) as TokenResponse;
       setSession(session);
       return session;
