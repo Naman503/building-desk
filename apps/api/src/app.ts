@@ -5,8 +5,10 @@ import { cors } from 'hono/cors';
 import { requestId } from 'hono/request-id';
 import { secureHeaders } from 'hono/secure-headers';
 import { HttpError, problemResponse, validationError } from './lib/problem';
+import { adminRoutes } from './routes/admin';
 import { authRoutes } from './routes/auth';
 import { healthRoutes } from './routes/health';
+import { requestRoutes } from './routes/requests';
 import type { AppEnv, Deps } from './types';
 
 export function createApp(deps: Deps) {
@@ -54,6 +56,8 @@ export function createApp(deps: Deps) {
 
   app.route('/', healthRoutes());
   app.route('/v1/auth', authRoutes());
+  app.route('/v1', requestRoutes());
+  app.route('/v1', adminRoutes());
 
   app.openAPIRegistry.registerComponent('securitySchemes', 'bearerAuth', {
     type: 'http',
