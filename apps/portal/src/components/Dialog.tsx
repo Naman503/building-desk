@@ -21,11 +21,13 @@ export function Dialog({
   return (
     <RadixDialog.Root open={open} onOpenChange={onOpenChange}>
       <RadixDialog.Portal>
-        <RadixDialog.Overlay className="fixed inset-0 bg-ink/40" />
+        <RadixDialog.Overlay className="fixed inset-0 bg-scrim backdrop-blur-[2px] data-[state=open]:animate-[fade_150ms_ease-out]" />
         <RadixDialog.Content
-          className={`fixed left-1/2 top-1/2 w-[calc(100%-2rem)] ${wide ? 'max-w-4xl' : 'max-w-md'} -translate-x-1/2 -translate-y-1/2 rounded-lg bg-panel p-6 shadow-xl`}
+          className={`fixed left-1/2 top-1/2 w-[calc(100%-2rem)] ${wide ? 'max-w-4xl' : 'max-w-md'} -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-line bg-panel p-6 shadow-lift data-[state=open]:animate-[pop_200ms_var(--ease-spring)]`}
         >
-          <RadixDialog.Title className="text-lg font-semibold">{title}</RadixDialog.Title>
+          <RadixDialog.Title className="font-display text-xl font-semibold">
+            {title}
+          </RadixDialog.Title>
           {description ? (
             <RadixDialog.Description className="mt-1 text-sm text-muted">
               {description}
@@ -35,7 +37,7 @@ export function Dialog({
           )}
           <div className="mt-5">{children}</div>
           <RadixDialog.Close
-            className="absolute right-4 top-4 rounded p-1 text-muted hover:text-ink"
+            className="absolute right-4 top-4 rounded-lg p-1.5 text-muted hover:bg-sunken hover:text-ink"
             aria-label="Close"
           >
             <X className="size-4" />

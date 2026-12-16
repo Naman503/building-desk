@@ -1,51 +1,61 @@
 import {
   type RequestStatus,
   STATUS_LABELS,
+  statusTone,
+  type Tone,
   URGENCY_LABELS,
   type Urgency,
+  urgencyTone,
 } from '@building-desk/shared';
 
-const STATUS_STYLES: Record<RequestStatus, string> = {
-  open: 'bg-[#eef1f5] text-ink',
-  assigned: 'bg-[#e6eef7] text-[#2f5a85]',
-  in_progress: 'bg-teal-soft text-teal-dark',
-  on_hold: 'bg-[#fbf3dc] text-[#7a5b00]',
-  resolved: 'bg-[#e5f3ea] text-[#22663d]',
-  closed: 'bg-transparent text-muted border border-line',
-  cancelled: 'bg-transparent text-muted border border-line line-through decoration-muted/50',
+/** Soft background and readable text for each tone (checked for contrast in packages/shared). */
+export const TONE_BADGE: Record<Tone, string> = {
+  neutral: 'bg-sunken text-muted',
+  brand: 'bg-brand-soft text-brand-text',
+  glow: 'bg-glow-soft text-glow-text',
+  ok: 'bg-ok-soft text-ok-text',
+  hold: 'bg-hold-soft text-hold-text',
+  alarm: 'bg-alarm-soft text-alarm-text',
+};
+
+export const TONE_DOT: Record<Tone, string> = {
+  neutral: 'bg-faint',
+  brand: 'bg-brand',
+  glow: 'bg-glow',
+  ok: 'bg-ok',
+  hold: 'bg-hold',
+  alarm: 'bg-alarm',
 };
 
 export function StatusBadge({ status }: { status: RequestStatus }) {
+  const tone = statusTone[status];
   return (
     <span
-      className={`inline-flex h-6 items-center whitespace-nowrap rounded px-2 text-xs font-medium ${STATUS_STYLES[status]}`}
+      className={`inline-flex h-6 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-xs font-medium ${TONE_BADGE[tone]} ${
+        status === 'cancelled' ? 'line-through decoration-muted/50' : ''
+      }`}
     >
+      <span
+        aria-hidden
+        className={`size-1.5 rounded-full ${TONE_DOT[tone]} ${status === 'in_progress' ? 'animate-pulse-soft' : ''}`}
+      />
       {STATUS_LABELS[status]}
     </span>
   );
 }
 
-export const URGENCY_COLOR: Record<Urgency, string> = {
-  low: 'var(--color-urgency-low)',
-  medium: 'var(--color-urgency-medium)',
-  high: 'var(--color-urgency-high)',
-  emergency: 'var(--color-urgency-emergency)',
-};
-
-/** A small bar whose height grows with urgency, readable without colour too. */
+/** Four bars that fill up with urgency, so it reads without colour too. */
 export function UrgencyLabel({ urgency }: { urgency: Urgency }) {
   const level = { low: 1, medium: 2, high: 3, emergency: 4 }[urgency];
+  const dot = TONE_DOT[urgencyTone[urgency]];
   return (
     <span className="inline-flex items-center gap-1.5 text-sm">
       <span className="flex h-3 items-end gap-px" aria-hidden>
         {[1, 2, 3, 4].map((i) => (
           <span
             key={i}
-            className="w-1 rounded-[1px]"
-            style={{
-              height: `${i * 3}px`,
-              background: i <= level ? URGENCY_COLOR[urgency] : 'var(--color-line)',
-            }}
+            className={`w-1 rounded-[1px] ${i <= level ? dot : 'bg-line'}`}
+            style={{ height: `${i * 3}px` }}
           />
         ))}
       </span>
@@ -53,3 +63,11 @@ export function UrgencyLabel({ urgency }: { urgency: Urgency }) {
     </span>
   );
 }
+
+/** The thin colour strip at the edge of a row or card. */
+export const URGENCY_STRIP: Record<Urgency, string> = {
+  low: 'bg-faint/50',
+  medium: 'bg-brand',
+  high: 'bg-hold',
+  emergency: 'bg-alarm',
+};

@@ -2,6 +2,7 @@ import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router';
 import { Layout } from './components/Layout';
 import { Spinner } from './components/ui';
 import { useAuth } from './lib/auth';
+import { BoardPage } from './pages/BoardPage';
 import { LoginPage } from './pages/LoginPage';
 import { RequestDetailPage } from './pages/RequestDetailPage';
 import { RequestsPage } from './pages/RequestsPage';
@@ -25,6 +26,7 @@ export function App() {
         <Route element={<Layout />}>
           <Route path="/requests" element={<RequestsPage />} />
           <Route path="/requests/:id" element={<RequestDetailPage />} />
+          <Route path="/board" element={<BoardPage />} />
           <Route element={<RequireStaff managerOnly />}>
             <Route path="/tenants" element={<TenantsPage />} />
           </Route>

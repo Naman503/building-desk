@@ -4,7 +4,7 @@ import { Check, Copy } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { toast } from 'sonner';
 import { Dialog } from '../components/Dialog';
-import { Button, EmptyState, ErrorState, inputClass, Spinner } from '../components/ui';
+import { Button, EmptyState, ErrorState, inputClass, SkeletonRows } from '../components/ui';
 import { ApiError, api } from '../lib/api';
 import { formatDateTime } from '../lib/format';
 import { keys, useUnits } from '../lib/queries';
@@ -19,15 +19,15 @@ export function TenantsPage() {
   return (
     <div className="mx-auto max-w-5xl">
       <header>
-        <h1 className="text-2xl font-semibold tracking-tight">Tenants</h1>
+        <h1 className="font-display text-3xl font-bold tracking-tight">Tenants</h1>
         <p className="mt-1 text-sm text-muted">
           Invite tenants to their unit. They sign up in the mobile app with the code you give them.
         </p>
       </header>
 
-      <div className="mt-6 overflow-hidden rounded-lg border border-line bg-panel">
+      <div className="mt-6 overflow-hidden rounded-2xl border border-line bg-panel shadow-card">
         {units.isPending ? (
-          <Spinner label="Loading units" />
+          <SkeletonRows label="Loading units" />
         ) : units.isError ? (
           <ErrorState message={units.error.message} onRetry={() => units.refetch()} />
         ) : units.data.length === 0 ? (
@@ -37,7 +37,7 @@ export function TenantsPage() {
         ) : (
           <table className="w-full text-left text-sm">
             <caption className="sr-only">Units and tenants</caption>
-            <thead className="border-b border-line text-xs text-muted">
+            <thead className="border-b border-line bg-raise text-xs text-muted">
               <tr>
                 <th scope="col" className="py-2.5 pl-4 pr-2 font-medium">
                   Unit
@@ -147,7 +147,7 @@ function InviteDialog({ unit, onClose }: { unit: Unit; onClose: () => void }) {
     >
       {create.data ? (
         <div>
-          <p className="rounded-md bg-paper py-4 text-center text-3xl font-semibold tracking-[0.2em]">
+          <p className="rounded-xl border border-dashed border-brand/40 bg-brand-soft py-5 text-center font-mono text-3xl font-semibold tracking-[0.25em] text-brand-text">
             <span className="sr-only">Invite code: </span>
             {create.data.code}
           </p>
@@ -175,7 +175,7 @@ function InviteDialog({ unit, onClose }: { unit: Unit; onClose: () => void }) {
       ) : (
         <form onSubmit={submit} noValidate className="space-y-4">
           {create.error && !fieldError('name') && !fieldError('email') && !fieldError('phone') && (
-            <p role="alert" className="text-sm text-alarm">
+            <p role="alert" className="text-sm text-alarm-text">
               {create.error.message}
             </p>
           )}
@@ -244,7 +244,7 @@ function Field(props: {
         className={`${inputClass} mt-1.5 ${props.error ? 'border-alarm' : ''}`}
       />
       {props.error && (
-        <p id={`${props.id}-error`} className="mt-1 text-xs text-alarm">
+        <p id={`${props.id}-error`} className="mt-1 text-xs text-alarm-text">
           {props.error}
         </p>
       )}

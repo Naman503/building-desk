@@ -1,28 +1,128 @@
 @import "tailwindcss";
-@import "@fontsource-variable/public-sans";
+@import "@fontsource-variable/bricolage-grotesque";
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
 
 /*
- * Facility desk palette: slate ink on cool paper, maintenance teal for actions,
- * safety yellow and red kept for urgency only.
+ * Building Desk design tokens. The values are the palettes in packages/shared/src/design.ts
+ * (a test keeps the two in step). "Daylight" is the default; "Night shift" applies when
+ * <html data-theme="dark">, which index.html sets from the saved choice or the system setting.
+ * Cobalt (brand) is for actions; ember (glow) only for what is happening right now.
  */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
 @theme {
-  --font-sans: "Public Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Bricolage Grotesque Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, monospace;
 
-  --color-paper: #f6f7f9;
+  --color-paper: #f4f2ee;
   --color-panel: #ffffff;
-  --color-ink: #1c2430;
-  --color-muted: #5b6676;
-  --color-line: #dde1e7;
-  --color-teal: #0f6b6e;
-  --color-teal-dark: #0a5254;
-  --color-teal-soft: #e3f0f0;
-  --color-safety: #f2b705;
-  --color-alarm: #c8372d;
+  --color-raise: #fbfaf8;
+  --color-sunken: #ece9e3;
+  --color-ink: #121722;
+  --color-muted: #5a6170;
+  --color-faint: #656c7a;
+  --color-line: #e4e0d8;
+  --color-brand: #1f4bff;
+  --color-brand-strong: #1535c9;
+  --color-brand-ink: #ffffff;
+  --color-brand-soft: #e7ecff;
+  --color-brand-text: #1a3fd9;
+  --color-glow: #ff6a3d;
+  --color-glow-soft: #ffe9e1;
+  --color-glow-text: #b3401c;
+  --color-ok: #1e8e5a;
+  --color-ok-soft: #e2f4ea;
+  --color-ok-text: #16683f;
+  --color-hold: #b07a00;
+  --color-hold-soft: #fbf0d4;
+  --color-hold-text: #7a5500;
+  --color-alarm: #e5383b;
+  --color-alarm-soft: #fde4e4;
+  --color-alarm-text: #b4202a;
+  --color-scrim: rgba(11, 14, 20, 0.5);
+  /* The sidebar stays dark in both themes. */
+  --color-rail: #0e121b;
 
-  --color-urgency-low: #a7b0bd;
-  --color-urgency-medium: #4f7cac;
-  --color-urgency-high: #f2b705;
-  --color-urgency-emergency: #c8372d;
+  --shadow-card: 0 1px 0 rgb(18 23 34 / 0.04), 0 8px 24px -12px rgb(18 23 34 / 0.18);
+  --shadow-lift: 0 18px 36px -14px rgb(18 23 34 / 0.35);
+  --ease-spring: cubic-bezier(0.3, 1.3, 0.5, 1);
+
+  --animate-rise: rise 420ms var(--ease-spring) both;
+  --animate-pulse-soft: pulse-soft 1.8s ease-in-out infinite;
+  --animate-shimmer: shimmer 1.4s linear infinite;
+  --animate-spin-cube: spin-cube 12s cubic-bezier(0.6, 0.05, 0.3, 1) infinite;
+
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
+  @keyframes fade {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes pop {
+    from {
+      opacity: 0;
+      transform: translate(-50%, -48%) scale(0.97);
+    }
+  }
+  @keyframes pulse-soft {
+    50% {
+      opacity: 0.45;
+    }
+  }
+  @keyframes shimmer {
+    to {
+      background-position: -200% 0;
+    }
+  }
+  @keyframes spin-cube {
+    from {
+      transform: rotateX(-24deg) rotateY(-45deg);
+    }
+    to {
+      transform: rotateX(-24deg) rotateY(-405deg);
+    }
+  }
+}
+
+[data-theme="dark"] {
+  --color-paper: #0b0e14;
+  --color-panel: #131824;
+  --color-raise: #1a2030;
+  --color-sunken: #080a0f;
+  --color-ink: #eef1f7;
+  --color-muted: #a0a8b8;
+  --color-faint: #858ea0;
+  --color-line: #262d3c;
+  --color-brand: #6d8bff;
+  --color-brand-strong: #8fa6ff;
+  --color-brand-ink: #0b0e14;
+  --color-brand-soft: #1b2547;
+  --color-brand-text: #9db1ff;
+  --color-glow: #ff7a50;
+  --color-glow-soft: #3a2017;
+  --color-glow-text: #ffa484;
+  --color-ok: #3dd68c;
+  --color-ok-soft: #123222;
+  --color-ok-text: #6be3a9;
+  --color-hold: #f2c14e;
+  --color-hold-soft: #33280d;
+  --color-hold-text: #f5d07f;
+  --color-alarm: #ff5c5f;
+  --color-alarm-soft: #3a1517;
+  --color-alarm-text: #ff8f91;
+  --color-scrim: rgba(0, 0, 0, 0.6);
+  --color-rail: #080a0f;
+
+  --shadow-card: 0 0 0 1px var(--color-line);
+  --shadow-lift: 0 18px 36px -14px rgb(0 0 0 / 0.7);
+  color-scheme: dark;
 }
 
 @layer base {
@@ -33,8 +133,11 @@
     -webkit-font-smoothing: antialiased;
   }
   :focus-visible {
-    outline: 2px solid var(--color-teal);
+    outline: 2px solid var(--color-brand);
     outline-offset: 2px;
+  }
+  ::selection {
+    background: var(--color-brand-soft);
   }
   @media (prefers-reduced-motion: reduce) {
     *,
@@ -42,8 +145,18 @@
     *::after {
       /* biome-ignore lint/complexity/noImportantStyles: must override every animation */
       animation-duration: 0.01ms !important;
+      /* biome-ignore lint/complexity/noImportantStyles: must override every animation */
+      animation-iteration-count: 1 !important;
       /* biome-ignore lint/complexity/noImportantStyles: must override every transition */
       transition-duration: 0.01ms !important;
     }
   }
+}
+
+@utility skeleton {
+  border-radius: 0.5rem;
+  background:
+    linear-gradient(90deg, var(--color-sunken) 0%, var(--color-raise) 50%, var(--color-sunken) 100%)
+    0 0 / 200% 100%;
+  animation: var(--animate-shimmer);
 }

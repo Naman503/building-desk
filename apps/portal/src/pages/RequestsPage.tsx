@@ -6,11 +6,11 @@ import {
   URGENCIES,
   URGENCY_LABELS,
 } from '@building-desk/shared';
-import { Search } from 'lucide-react';
+import { AlarmClock, Hourglass, Search, Siren, Wrench } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
-import { StatusBadge, URGENCY_COLOR, UrgencyLabel } from '../components/badges';
-import { Button, EmptyState, ErrorState, inputClass, Spinner } from '../components/ui';
+import { StatusBadge, URGENCY_STRIP, UrgencyLabel } from '../components/badges';
+import { Button, Card, EmptyState, ErrorState, inputClass, SkeletonRows } from '../components/ui';
 import { useUser } from '../lib/auth';
 import { timeAgo } from '../lib/format';
 import { type Filters, useRequestList, useStaff, useStats } from '../lib/queries';
@@ -56,36 +56,20 @@ export function RequestsPage() {
 
   return (
     <div className="mx-auto max-w-6xl">
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">
-            {isManager ? 'Requests' : 'My work'}
-          </h1>
-          <p className="mt-1 text-sm text-muted">
-            {isManager ? 'Everything reported in your buildings.' : 'Requests assigned to you.'}
-          </p>
-        </div>
-        {isManager && stats.data && (
-          <p className="text-sm text-muted">
-            <span className="font-semibold text-ink">{stats.data.unassigned}</span> waiting for a
-            technician
-            {stats.data.medianResolutionHours !== null && (
-              <>
-                {' '}
-                and a median of{' '}
-                <span className="font-semibold text-ink">
-                  {formatHours(stats.data.medianResolutionHours)}
-                </span>{' '}
-                to resolve
-              </>
-            )}
-          </p>
-        )}
+      <header>
+        <h1 className="font-display text-3xl font-bold tracking-tight">
+          {isManager ? 'Requests' : 'My work'}
+        </h1>
+        <p className="mt-1 text-sm text-muted">
+          {isManager ? 'Everything reported in your buildings.' : 'Requests assigned to you.'}
+        </p>
       </header>
+
+      <Kpis isManager={isManager} />
 
       <nav
         aria-label="Filter by status"
-        className="mt-6 flex gap-1 overflow-x-auto border-b border-line"
+        className="mt-8 flex gap-1 overflow-x-auto border-b border-line"
       >
         {TABS.map((t) => {
           const active = status === t.value;
@@ -98,7 +82,7 @@ export function RequestsPage() {
               onClick={() => setParam('status', t.value === 'active' ? undefined : t.value)}
               className={`-mb-px flex shrink-0 items-center gap-1.5 border-b-2 px-3 pb-2.5 pt-1 text-sm ${
                 active
-                  ? 'border-teal font-medium text-ink'
+                  ? 'border-brand font-medium text-ink'
                   : 'border-transparent text-muted hover:text-ink'
               }`}
             >
@@ -155,13 +139,16 @@ export function RequestsPage() {
         )}
       </div>
 
-      <div className="mt-4 overflow-hidden rounded-lg border border-line bg-panel">
+      <Card className="mt-4 overflow-hidden">
         {list.isPending ? (
-          <Spinner label="Loading requests" />
+          <SkeletonRows label="Loading requests" />
         ) : list.isError ? (
           <ErrorState message={list.error.message} onRetry={() => list.refetch()} />
         ) : items.length === 0 ? (
-          <EmptyState title={hasFilters ? 'No requests match these filters' : 'Nothing here'}>
+          <EmptyState
+            icon={hasFilters ? Search : undefined}
+            title={hasFilters ? 'No requests match these filters' : 'Nothing here'}
+          >
             {hasFilters ? (
               <Button
                 variant="quiet"
@@ -178,7 +165,7 @@ export function RequestsPage() {
         ) : (
           <RequestTable items={items} />
         )}
-      </div>
+      </Card>
 
       {list.hasNextPage && (
         <div className="mt-4 flex justify-center">
@@ -200,7 +187,7 @@ function RequestTable({ items }: { items: RequestSummary[] }) {
   return (
     <table className="w-full text-left text-sm">
       <caption className="sr-only">Maintenance requests</caption>
-      <thead className="border-b border-line text-xs text-muted">
+      <thead className="border-b border-line bg-raise text-xs text-muted">
         <tr>
           <th scope="col" className="w-1 p-0">
             <span className="sr-only">Urgency colour</span>
@@ -226,13 +213,14 @@ function RequestTable({ items }: { items: RequestSummary[] }) {
         </tr>
       </thead>
       <tbody>
-        {items.map((r) => (
+        {items.map((r, i) => (
           <tr
             key={r.id}
             onClick={() => navigate(`/requests/${r.id}`)}
-            className="cursor-pointer border-b border-line last:border-0 hover:bg-paper"
+            className="animate-rise cursor-pointer border-b border-line transition-colors last:border-0 hover:bg-raise"
+            style={{ animationDelay: `${Math.min(i, 12) * 18}ms` }}
           >
-            <td className="w-1 p-0" style={{ background: URGENCY_COLOR[r.urgency] }} aria-hidden />
+            <td className={`w-1 p-0 ${URGENCY_STRIP[r.urgency]}`} aria-hidden />
             <td className="py-3 pl-4 pr-2">
               <Link
                 to={`/requests/${r.id}`}
@@ -242,8 +230,8 @@ function RequestTable({ items }: { items: RequestSummary[] }) {
                 {r.title}
               </Link>
               <div className="mt-0.5 text-xs text-muted">
-                {r.ref}, {CATEGORY_LABELS[r.category]}
-                {r.location ? `, ${r.location}` : ''}
+                <span className="font-mono">{r.ref}</span> · {CATEGORY_LABELS[r.category]}
+                {r.location ? ` · ${r.location}` : ''}
               </div>
             </td>
             <td className="hidden px-2 md:table-cell">
@@ -304,5 +292,70 @@ function tabCount(value: Filters['status'] | 'all', byStatus?: Record<RequestSta
 }
 
 function formatHours(h: number) {
-  return h < 48 ? `${Math.round(h)} hours` : `${Math.round(h / 24)} days`;
+  return h < 48 ? `${Math.round(h)}h` : `${Math.round(h / 24)} days`;
+}
+
+/** The four numbers a manager checks first; for a technician, their own queue. */
+function Kpis({ isManager }: { isManager: boolean }) {
+  const stats = useStats();
+  const s = stats.data;
+  const active = s
+    ? s.byStatus.open + s.byStatus.assigned + s.byStatus.in_progress + s.byStatus.on_hold
+    : 0;
+  const urgent = s ? (s.activeByUrgency.emergency ?? 0) + (s.activeByUrgency.high ?? 0) : 0;
+  const tiles = [
+    { label: 'Active', value: active, icon: Wrench, tone: 'text-brand-text bg-brand-soft' },
+    isManager
+      ? {
+          label: 'Waiting for a technician',
+          value: s?.unassigned ?? 0,
+          icon: Hourglass,
+          tone: 'text-hold-text bg-hold-soft',
+        }
+      : {
+          label: 'In progress',
+          value: s?.byStatus.in_progress ?? 0,
+          icon: Hourglass,
+          tone: 'text-glow-text bg-glow-soft',
+        },
+    {
+      label: 'Urgent or emergency',
+      value: urgent,
+      icon: Siren,
+      tone: 'text-alarm-text bg-alarm-soft',
+    },
+    {
+      label: 'Median time to fix',
+      value: s?.medianResolutionHours == null ? '–' : formatHours(s.medianResolutionHours),
+      icon: AlarmClock,
+      tone: 'text-ok-text bg-ok-soft',
+    },
+  ];
+  if (stats.isError) return null;
+  return (
+    <dl className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      {tiles.map((t) => (
+        <div
+          key={t.label}
+          className="animate-rise rounded-2xl border border-line bg-panel p-4 shadow-card"
+        >
+          <dt className="flex items-start justify-between gap-2 text-sm text-muted">
+            {t.label}
+            <span className={`grid size-8 shrink-0 place-items-center rounded-lg ${t.tone}`}>
+              <t.icon className="size-4" aria-hidden />
+            </span>
+          </dt>
+          <dd className="mt-2 font-display text-3xl font-bold tabular-nums tracking-tight">
+            {s ? (
+              t.value
+            ) : (
+              <span className="skeleton inline-block h-8 w-12 align-middle">
+                <span className="sr-only">Loading</span>
+              </span>
+            )}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
 }

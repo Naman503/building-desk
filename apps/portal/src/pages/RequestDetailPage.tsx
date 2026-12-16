@@ -8,16 +8,18 @@ import {
   type RequestEvent,
   type RequestStatus,
   STATUS_LABELS,
+  TRACKER_STEPS,
+  trackerState,
   URGENCIES,
   URGENCY_LABELS,
   type Urgency,
 } from '@building-desk/shared';
-import { ArrowLeft, ImagePlus, Lock, Mail, Phone } from 'lucide-react';
+import { ArrowLeft, Check, ImagePlus, Lock, Mail, Phone } from 'lucide-react';
 import { type ChangeEvent, type FormEvent, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { StatusBadge, UrgencyLabel } from '../components/badges';
 import { Dialog } from '../components/Dialog';
-import { Button, ErrorState, inputClass, Spinner } from '../components/ui';
+import { Button, ErrorState, inputClass } from '../components/ui';
 import { ApiError } from '../lib/api';
 import { formatDateTime, timeAgo } from '../lib/format';
 import {
@@ -46,7 +48,7 @@ export function RequestDetailPage() {
   const { id = '' } = useParams();
   const request = useRequest(id);
 
-  if (request.isPending) return <Spinner label="Loading request" />;
+  if (request.isPending) return <DetailSkeleton />;
   if (request.isError) {
     const notFound = request.error instanceof ApiError && request.error.status === 404;
     return (
@@ -78,15 +80,72 @@ function BackLink() {
   );
 }
 
+function DetailSkeleton() {
+  return (
+    <div role="status" aria-label="Loading request" className="mx-auto max-w-5xl">
+      <BackLink />
+      <div className="mt-6 space-y-3">
+        <div className="skeleton h-3.5 w-48" />
+        <div className="skeleton h-8 w-2/3" />
+        <div className="skeleton h-6 w-80" />
+      </div>
+      <div className="skeleton mt-8 h-20 rounded-2xl" />
+      <div className="mt-8 grid gap-8 lg:grid-cols-[1fr_20rem]">
+        <div className="space-y-3">
+          <div className="skeleton h-4 w-full" />
+          <div className="skeleton h-4 w-5/6" />
+          <div className="skeleton h-4 w-2/3" />
+        </div>
+        <div className="skeleton h-48 rounded-2xl" />
+      </div>
+    </div>
+  );
+}
+
+/** The same four steps the tenant sees in the app, so both sides talk about the same thing. */
+function Progress({ status }: { status: RequestStatus }) {
+  const t = trackerState(status);
+  if (t.cancelled) return null;
+  return (
+    <ol className="mt-6 grid grid-cols-4 gap-2 rounded-2xl border border-line bg-panel p-4 shadow-card">
+      {TRACKER_STEPS.map((step, i) => {
+        const done = i < t.current || (i === t.current && t.complete);
+        const now = i === t.current && !t.complete;
+        return (
+          <li key={step} aria-current={now ? 'step' : undefined}>
+            <div
+              className={`h-1.5 rounded-full ${
+                done
+                  ? 'bg-ok'
+                  : now
+                    ? (t.paused ? 'bg-hold' : 'bg-glow animate-pulse-soft')
+                    : 'bg-sunken'
+              }`}
+            />
+            <p
+              className={`mt-2 flex items-center gap-1 text-xs ${done || now ? 'font-medium text-ink' : 'text-faint'}`}
+            >
+              {done && <Check className="size-3 text-ok-text" aria-hidden />}
+              {step}
+              {now && t.paused && <span className="text-hold-text">, on hold</span>}
+            </p>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
 function Detail({ request: r }: { request: RequestDetail }) {
   return (
     <div className="mx-auto max-w-5xl">
       <BackLink />
-      <header className="mt-4">
+      <header className="mt-5 animate-rise">
         <p className="text-sm text-muted">
-          {r.ref}, reported {timeAgo(r.createdAt)} by {r.tenant.name}
+          <span className="font-mono">{r.ref}</span> · reported {timeAgo(r.createdAt)} by{' '}
+          {r.tenant.name}
         </p>
-        <h1 className="mt-1 text-2xl font-semibold tracking-tight">{r.title}</h1>
+        <h1 className="mt-1 font-display text-3xl font-bold tracking-tight">{r.title}</h1>
         <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
           <StatusBadge status={r.status} />
           <UrgencyLabel urgency={r.urgency} />
@@ -97,6 +156,7 @@ function Detail({ request: r }: { request: RequestDetail }) {
           </span>
         </div>
       </header>
+      <Progress status={r.status} />
 
       <div className="mt-8 grid gap-8 lg:grid-cols-[1fr_20rem]">
         <div className="min-w-0">
@@ -164,7 +224,7 @@ function Photos({ request: r }: { request: RequestDetail }) {
           </span>
         </h2>
         {r.canAddPhotos && (
-          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 text-sm font-medium text-teal hover:bg-teal/10 focus-within:outline focus-within:outline-2 focus-within:outline-teal">
+          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 text-sm font-medium text-brand-text hover:bg-brand-soft focus-within:outline focus-within:outline-2 focus-within:outline-brand">
             <ImagePlus className="size-4" aria-hidden />
             {addPhoto.isPending ? 'Uploading…' : 'Add photo'}
             <input
@@ -178,7 +238,7 @@ function Photos({ request: r }: { request: RequestDetail }) {
         )}
       </div>
       {unsent && !addPhoto.isPending && (
-        <p role="alert" className="mt-2 flex items-center gap-2 text-sm text-alarm">
+        <p role="alert" className="mt-2 flex items-center gap-2 text-sm text-alarm-text">
           The photo didn't upload.
           <Button variant="quiet" onClick={() => send(unsent)}>
             Try again
@@ -186,7 +246,7 @@ function Photos({ request: r }: { request: RequestDetail }) {
         </p>
       )}
       {problem && (
-        <p role="alert" className="mt-2 text-sm text-alarm">
+        <p role="alert" className="mt-2 text-sm text-alarm-text">
           {problem}
         </p>
       )}
@@ -199,7 +259,7 @@ function Photos({ request: r }: { request: RequestDetail }) {
               <button
                 type="button"
                 onClick={() => setViewing(a)}
-                className="block aspect-square w-full overflow-hidden rounded-md bg-line/40 focus:outline-2 focus:outline-teal"
+                className="block aspect-square w-full overflow-hidden rounded-xl bg-sunken transition-transform hover:scale-[1.03] focus:outline-2 focus:outline-brand"
                 aria-label={`Photo added by ${a.uploadedBy.name} ${timeAgo(a.createdAt)}`}
               >
                 <PhotoImage requestId={r.id} photo={a} size="thumb" />
@@ -246,7 +306,7 @@ function PhotoImage({
   if (!url) {
     return (
       <span
-        className="block h-full min-h-24 animate-pulse bg-line/60"
+        className="skeleton block h-full min-h-24 rounded-none"
         style={size === 'full' ? { aspectRatio: `${photo.width} / ${photo.height}` } : undefined}
       />
     );
@@ -266,7 +326,7 @@ function PhotoImage({
 
 function Panel({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="rounded-lg border border-line bg-panel p-4">
+    <section className="rounded-2xl border border-line bg-panel p-4 shadow-card">
       <h2 className="text-sm font-semibold">{title}</h2>
       <div className="mt-3">{children}</div>
     </section>
@@ -339,7 +399,7 @@ function AssignPanel({ request: r }: { request: RequestDetail }) {
       {staff.isPending ? (
         <p className="text-sm text-muted">Loading technicians…</p>
       ) : staff.isError ? (
-        <p className="text-sm text-alarm">Could not load technicians.</p>
+        <p className="text-sm text-alarm-text">Could not load technicians.</p>
       ) : staff.data.length === 0 ? (
         <p className="text-sm text-muted">No technicians work in this building yet.</p>
       ) : (
@@ -423,7 +483,7 @@ function TenantPanel({ request: r }: { request: RequestDetail }) {
       {r.tenant.email && (
         <a
           href={`mailto:${r.tenant.email}`}
-          className="mt-2 flex items-center gap-2 text-sm text-teal hover:underline"
+          className="mt-2 flex items-center gap-2 text-sm text-brand-text hover:underline"
         >
           <Mail className="size-4" aria-hidden />
           {r.tenant.email}
@@ -432,7 +492,7 @@ function TenantPanel({ request: r }: { request: RequestDetail }) {
       {r.tenant.phone && (
         <a
           href={`tel:${r.tenant.phone.replace(/\s/g, '')}`}
-          className="mt-1 flex items-center gap-2 text-sm text-teal hover:underline"
+          className="mt-1 flex items-center gap-2 text-sm text-brand-text hover:underline"
         >
           <Phone className="size-4" aria-hidden />
           {r.tenant.phone}
@@ -454,7 +514,7 @@ function Timeline({ request: r }: { request: RequestDetail }) {
             <span
               aria-hidden
               className={`absolute -left-[1.85rem] top-1.5 size-2.5 rounded-full border-2 border-paper ${
-                e.type === 'comment' ? (e.internal ? 'bg-safety' : 'bg-teal') : 'bg-muted/60'
+                e.type === 'comment' ? (e.internal ? 'bg-hold' : 'bg-brand') : 'bg-faint'
               }`}
             />
             <EventLine event={e} />
@@ -493,14 +553,22 @@ function EventLine({ event: e }: { event: RequestEvent }) {
         <p className="text-sm">
           <span className="font-medium">{who}</span>{' '}
           {e.internal && (
-            <span className="ml-1 inline-flex items-center gap-1 rounded bg-safety/20 px-1.5 py-0.5 text-xs text-[#7a5b00]">
+            <span className="ml-1 inline-flex items-center gap-1 rounded-full bg-hold-soft px-2 py-0.5 text-xs text-hold-text">
               <Lock className="size-3" aria-hidden />
               Staff only
             </span>
           )}{' '}
           {when}
         </p>
-        <p className="mt-1 whitespace-pre-wrap rounded-md bg-panel px-3 py-2 text-sm shadow-[0_0_0_1px_var(--color-line)]">
+        <p
+          className={`mt-1.5 whitespace-pre-wrap rounded-2xl rounded-tl-md px-3.5 py-2.5 text-sm ${
+            e.internal
+              ? 'border border-dashed border-hold/50 bg-hold-soft/50'
+              : e.actor?.role === 'tenant'
+                ? 'bg-panel shadow-card'
+                : 'bg-brand-soft'
+          }`}
+        >
           {String(data.body ?? '')}
         </p>
       </div>
@@ -550,7 +618,12 @@ function CommentBox({ requestId }: { requestId: string }) {
   };
 
   return (
-    <form onSubmit={submit} className="mt-6 rounded-lg border border-line bg-panel p-3">
+    <form
+      onSubmit={submit}
+      className={`mt-6 rounded-2xl border bg-panel p-3 shadow-card transition-colors focus-within:border-brand ${
+        internal ? 'border-hold/60' : 'border-line'
+      }`}
+    >
       <label htmlFor="comment" className="sr-only">
         Add a comment
       </label>
@@ -569,7 +642,7 @@ function CommentBox({ requestId }: { requestId: string }) {
             type="checkbox"
             checked={internal}
             onChange={(e) => setInternal(e.target.checked)}
-            className="accent-teal"
+            className="accent-brand"
           />
           Staff only
         </label>

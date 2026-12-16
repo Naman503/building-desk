@@ -35,8 +35,9 @@ export const keys = {
   units: ['units'] as const,
 };
 
-export function useRequestList(filters: Filters) {
+export function useRequestList(filters: Filters, enabled = true) {
   return useInfiniteQuery({
+    enabled,
     queryKey: keys.list(filters),
     queryFn: ({ pageParam, signal }) =>
       api<RequestList>(`/requests?${toSearch(filters, pageParam)}`, { signal }),
@@ -166,4 +167,40 @@ export function usePhotoUrl(requestId: string, photoId: string, size: 'thumb' | 
     return () => URL.revokeObjectURL(objectUrl);
   }, [query.data]);
   return { url, isError: query.isError, retry: query.refetch };
+}
+
+/** A move on the board: a status change, or an assignment (which moves an open request on). */
+export type Move = { id: string; to: RequestStatus; assigneeId?: string };
+
+/**
+ * Moves any request, for screens that act on many (the board). Lists refresh before the
+ * mutation settles, so a card dropped in a new column stays there until the server agrees.
+ */
+export function useMoveRequest(onDone?: (v: Move) => void) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, to, assigneeId }: Move) =>
+      assigneeId
+        ? api<RequestDetail>(`/requests/${id}/assign`, { method: 'POST', body: { assigneeId } })
+        : api<RequestDetail>(`/requests/${id}/transitions`, { method: 'POST', body: { to } }),
+    onSuccess: (detail, v) => {
+      qc.setQueryData(keys.detail(v.id), detail);
+      toast.success(
+        v.assigneeId
+          ? `${detail.ref} assigned to ${detail.assignee?.name ?? 'a technician'}`
+          : `${detail.ref} moved`,
+      );
+    },
+    onError: (err) =>
+      toast.error(err instanceof ApiError ? err.message : 'Something went wrong. Try again.'),
+    // Here, not in mutate()'s own callbacks: a second mutate() detaches the first one's.
+    onSettled: async (_d, _e, v) => {
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['requests', 'list'] }),
+        qc.invalidateQueries({ queryKey: keys.stats }),
+        qc.invalidateQueries({ queryKey: keys.staff }),
+      ]);
+      onDone?.(v);
+    },
+  });
 }
