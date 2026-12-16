@@ -137,6 +137,34 @@ describe('RequestDetailPage photos', () => {
     expect(init?.headers).not.toHaveProperty('content-type');
   });
 
+  it('resends a lost upload with the same Idempotency-Key, so it is stored once', async () => {
+    let posts = 0;
+    fetchMock.mockImplementation(async (_input, init) => {
+      if (init?.method !== 'POST') return json(200, detail({ attachments: [] }));
+      posts++;
+      // The first attempt and both automatic retries are lost; "Try again" gets through.
+      if (posts <= 3) throw new TypeError('Failed to fetch');
+      return json(201, detail());
+    });
+    renderPage();
+    const input = (await screen.findByText('Add photo')).querySelector('input') as HTMLInputElement;
+    fireEvent.change(input, {
+      target: { files: [new File(['jpeg'], 'leak.jpg', { type: 'image/jpeg' })] },
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Try again' }, { timeout: 6000 }));
+    await waitFor(() => expect(posts).toBe(4));
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument(),
+    );
+    const keys = fetchMock.mock.calls
+      .filter(([, i]) => i?.method === 'POST')
+      .map(([, i]) => (i?.headers as Record<string, string> | undefined)?.['idempotency-key']);
+    expect(keys).toHaveLength(4);
+    expect(keys[0]).toMatch(/^[0-9a-f-]{36}$/);
+    expect(new Set(keys).size).toBe(1);
+  }, 10_000);
+
   it('hides the upload control once the request cannot take more photos', async () => {
     fetchMock.mockImplementation(async (input) =>
       String(input).includes('/attachments/')

@@ -21,6 +21,8 @@ import { Button, ErrorState, inputClass, Spinner } from '../components/ui';
 import { ApiError } from '../lib/api';
 import { formatDateTime, timeAgo } from '../lib/format';
 import {
+  isRetryableUpload,
+  type PhotoUpload,
   useAddPhoto,
   useAssign,
   useComment,
@@ -124,6 +126,17 @@ function Photos({ request: r }: { request: RequestDetail }) {
   const addPhoto = useAddPhoto(r.id);
   const [viewing, setViewing] = useState<Attachment | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  // Kept after a lost upload, so "Try again" resends the same photo with the same key.
+  const [unsent, setUnsent] = useState<PhotoUpload | null>(null);
+
+  const send = (upload: PhotoUpload) => {
+    setUnsent(null);
+    addPhoto.mutate(upload, {
+      onError: (err) => {
+        if (isRetryableUpload(err)) setUnsent(upload);
+      },
+    });
+  };
 
   const pick = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -136,7 +149,7 @@ function Photos({ request: r }: { request: RequestDetail }) {
       setProblem('That photo is over 8 MB. Choose a smaller one.');
     } else {
       setProblem(null);
-      addPhoto.mutate(file);
+      send({ file, key: crypto.randomUUID() });
     }
   };
 
@@ -164,6 +177,14 @@ function Photos({ request: r }: { request: RequestDetail }) {
           </label>
         )}
       </div>
+      {unsent && !addPhoto.isPending && (
+        <p role="alert" className="mt-2 flex items-center gap-2 text-sm text-alarm">
+          The photo didn't upload.
+          <Button variant="quiet" onClick={() => send(unsent)}>
+            Try again
+          </Button>
+        </p>
+      )}
       {problem && (
         <p role="alert" className="mt-2 text-sm text-alarm">
           {problem}

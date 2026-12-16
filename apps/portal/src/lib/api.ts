@@ -101,10 +101,11 @@ type Options = {
   signal?: AbortSignal;
   /** `blob` for binary responses such as photos. */
   as?: 'json' | 'blob';
+  headers?: Record<string, string>;
 };
 
 export async function api<T>(path: string, opts: Options = {}, retried = false): Promise<T> {
-  const headers: Record<string, string> = {};
+  const headers: Record<string, string> = { ...opts.headers };
   if (accessToken) headers.authorization = `Bearer ${accessToken}`;
   const isForm = opts.body instanceof FormData;
   if (opts.body !== undefined && !isForm) headers['content-type'] = 'application/json';

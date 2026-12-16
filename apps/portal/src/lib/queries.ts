@@ -61,10 +61,16 @@ export const useUnits = () =>
   useQuery({ queryKey: keys.units, queryFn: () => api<Unit[]>('/units') });
 
 /** Mutations on one request: the server returns the updated request, which replaces the cache. */
-function useRequestMutation<V>(id: string, run: (v: V) => Promise<RequestDetail>, success: string) {
+function useRequestMutation<V>(
+  id: string,
+  run: (v: V) => Promise<RequestDetail>,
+  success: string,
+  retry: (failures: number, err: Error) => boolean = () => false,
+) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: run,
+    retry,
     onSuccess: (detail) => {
       qc.setQueryData(keys.detail(id), detail);
       qc.invalidateQueries({ queryKey: ['requests', 'list'] });
@@ -113,15 +119,28 @@ export const useTriage = (id: string) =>
     'Request updated',
   );
 
+/** A photo to upload, with the key that makes resending it safe. */
+export type PhotoUpload = { file: File; key: string };
+
+/** True when an upload may have been lost on the way and can be resent with the same key. */
+export const isRetryableUpload = (err: unknown) =>
+  err instanceof ApiError && (err.status === 0 || err.status >= 500);
+
 export const useAddPhoto = (id: string) =>
   useRequestMutation(
     id,
-    (file: File) => {
+    ({ file, key }: PhotoUpload) => {
       const form = new FormData();
       form.append('file', file);
-      return api<RequestDetail>(`/requests/${id}/attachments`, { method: 'POST', body: form });
+      return api<RequestDetail>(`/requests/${id}/attachments`, {
+        method: 'POST',
+        body: form,
+        headers: { 'idempotency-key': key },
+      });
     },
     'Photo added',
+    // Same variables, so the same key: a photo whose response was lost is not stored twice.
+    (failures, err) => failures < 2 && isRetryableUpload(err),
   );
 
 /**
