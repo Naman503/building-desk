@@ -1,92 +1,160 @@
-import { CATEGORY_LABELS, type RequestSummary } from '@building-desk/shared';
-import { Stack, useRouter } from 'expo-router';
+import {
+  ACTIVE_STATUSES,
+  CATEGORY_LABELS,
+  categoryTone,
+  type RequestSummary,
+} from '@building-desk/shared';
+import { useRouter } from 'expo-router';
+import { CloudUpload, House, Plus, SearchX, TriangleAlert } from 'lucide-react-native';
 import { useState } from 'react';
-import { FlatList, Pressable, RefreshControl, Text, View } from 'react-native';
+import { FlatList, RefreshControl, View } from 'react-native';
+import Animated, { FadeInDown, LinearTransition } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Button, CenterMessage, Loading, StaleNotice, StatusPill } from '../../components/ui';
+import { HeroCard } from '../../components/HeroCard';
+import { categoryIcon } from '../../components/icons';
+import {
+  Avatar,
+  Button,
+  Card,
+  CenterMessage,
+  IconTile,
+  Loading,
+  PressableScale,
+  Segmented,
+  Skeleton,
+  StaleNotice,
+  StatusBadge,
+  T,
+} from '../../components/ui';
+import { useUser } from '../../lib/auth';
 import { timeAgo } from '../../lib/format';
 import { useOutbox } from '../../lib/offline';
 import type { OutboxItem } from '../../lib/outbox';
 import { useMyRequests } from '../../lib/queries';
-import { colors, urgencyColor } from '../../lib/theme';
+import { elevation, useTheme } from '../../lib/theme';
 
 const SCOPES = [
   { key: 'active', label: 'Active' },
-  { key: 'all', label: 'All' },
+  { key: 'all', label: 'All requests' },
 ] as const;
 
-function RequestRow({ item }: { item: RequestSummary }) {
+const isActive = (r: RequestSummary) => (ACTIVE_STATUSES as readonly string[]).includes(r.status);
+
+function greeting(now = new Date()) {
+  const h = now.getHours();
+  return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
+}
+
+function RequestRow({ item, index }: { item: RequestSummary; index: number }) {
   const router = useRouter();
+  const theme = useTheme();
   return (
-    <Pressable
-      onPress={() => router.push({ pathname: '/requests/[id]', params: { id: item.id } })}
-      accessibilityRole="button"
-      accessibilityLabel={`${item.title}, ${item.status.replace('_', ' ')}`}
-      style={({ pressed }) => ({
-        backgroundColor: pressed ? '#EEF1F5' : colors.panel,
-        borderRadius: 14,
-        borderWidth: 1,
-        borderColor: colors.line,
-        padding: 16,
-        flexDirection: 'row',
-        gap: 12,
-      })}
-    >
-      <View style={{ width: 4, borderRadius: 2, backgroundColor: urgencyColor[item.urgency] }} />
-      <View style={{ flex: 1, gap: 6 }}>
-        <Text style={{ fontSize: 17, fontWeight: '600', color: colors.ink }} numberOfLines={2}>
-          {item.title}
-        </Text>
-        <Text style={{ fontSize: 14, color: colors.muted }}>
-          {item.ref} · {CATEGORY_LABELS[item.category]} · {timeAgo(item.updatedAt)}
-        </Text>
-        <StatusPill status={item.status} />
-      </View>
-    </Pressable>
+    <Animated.View entering={FadeInDown.delay(Math.min(index, 6) * 45).springify()}>
+      <PressableScale
+        scaleTo={0.98}
+        onPress={() => router.push({ pathname: '/requests/[id]', params: { id: item.id } })}
+        accessibilityRole="button"
+        accessibilityLabel={`${item.title}, ${item.status.replace('_', ' ')}, ${item.ref}`}
+        style={[
+          {
+            backgroundColor: theme.c.panel,
+            borderRadius: 22,
+            padding: 14,
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 14,
+          },
+          elevation(theme),
+        ]}
+      >
+        <IconTile icon={categoryIcon[item.category]} tone={categoryTone[item.category]} />
+        <View style={{ flex: 1, gap: 3 }}>
+          <T v="bodyStrong" numberOfLines={2}>
+            {item.title}
+          </T>
+          <T v="caption" color="muted">
+            {item.ref} · {CATEGORY_LABELS[item.category]} · {timeAgo(item.updatedAt)}
+          </T>
+        </View>
+        <StatusBadge status={item.status} />
+      </PressableScale>
+    </Animated.View>
   );
 }
 
 /** A report saved on the phone that has not reached the building team yet. */
 function OutboxRow({ item, outbox }: { item: OutboxItem; outbox: ReturnType<typeof useOutbox> }) {
+  const theme = useTheme();
   const failed = item.status === 'failed';
+  const t = theme.tone(failed ? 'alarm' : 'hold');
+  const photos = item.photos?.length ?? 0;
   return (
-    <View
-      style={{
-        backgroundColor: failed ? '#FBEDEC' : '#FBF3DC',
-        borderRadius: 14,
-        borderWidth: 1,
-        borderColor: failed ? '#E8B4AF' : '#EBD596',
-        padding: 16,
-        gap: 6,
-      }}
-      accessibilityLabel={`${item.body.title}, ${failed ? 'could not be sent' : 'waiting to send'}`}
-    >
-      <Text style={{ fontSize: 17, fontWeight: '600', color: colors.ink }} numberOfLines={2}>
-        {item.body.title}
-      </Text>
-      <Text style={{ fontSize: 14, color: failed ? colors.alarm : '#7A5B00' }}>
-        {failed
-          ? `Not sent: ${item.error ?? 'the building team could not accept it'}`
-          : `Waiting to send${
-              item.photos?.length
-                ? ` with ${item.photos.length} photo${item.photos.length > 1 ? 's' : ''}`
-                : ''
-            }. It goes out by itself when you are back online.`}
-      </Text>
-      <View style={{ flexDirection: 'row', gap: 16, marginTop: 4 }}>
-        <Pressable
-          accessibilityRole="button"
-          hitSlop={8}
-          onPress={() => (failed ? outbox.retry(item.key) : void outbox.sendNow())}
-        >
-          <Text style={{ color: colors.teal, fontSize: 15, fontWeight: '600' }}>
-            {failed ? 'Try again' : 'Send now'}
-          </Text>
-        </Pressable>
-        <Pressable accessibilityRole="button" hitSlop={8} onPress={() => outbox.discard(item.key)}>
-          <Text style={{ color: colors.alarm, fontSize: 15 }}>Discard</Text>
-        </Pressable>
+    <Card style={{ gap: 12, borderWidth: 1, borderColor: t.soft }}>
+      <View
+        style={{ flexDirection: 'row', gap: 14, alignItems: 'center' }}
+        accessible
+        accessibilityLabel={`${item.body.title}, ${failed ? 'could not be sent' : 'waiting to send'}`}
+      >
+        <IconTile icon={failed ? TriangleAlert : CloudUpload} tone={failed ? 'alarm' : 'hold'} />
+        <View style={{ flex: 1, gap: 3 }}>
+          <T v="bodyStrong" numberOfLines={2}>
+            {item.body.title}
+          </T>
+          <T v="small" color={t.text}>
+            {failed
+              ? `Not sent: ${item.error ?? 'the building team could not accept it'}`
+              : `Waiting to send${photos ? ` with ${photos} photo${photos > 1 ? 's' : ''}` : ''}. It goes out by itself when you are back online.`}
+          </T>
+        </View>
       </View>
+      <View style={{ flexDirection: 'row', gap: 10 }}>
+        <Button
+          compact
+          title={failed ? 'Try again' : 'Send now'}
+          variant="secondary"
+          style={{ flex: 1 }}
+          onPress={() => (failed ? outbox.retry(item.key) : void outbox.sendNow())}
+        />
+        <Button
+          compact
+          title="Discard"
+          variant="danger"
+          style={{ flex: 1 }}
+          onPress={() => outbox.discard(item.key)}
+        />
+      </View>
+    </Card>
+  );
+}
+
+/** The shape of the home screen while it loads. */
+function ListSkeleton() {
+  const theme = useTheme();
+  return (
+    <View style={{ gap: 12 }} accessibilityLabel="Loading your requests">
+      <Skeleton style={{ height: 210, borderRadius: 28 }} />
+      {[0, 1, 2].map((i) => (
+        <View
+          key={i}
+          style={[
+            {
+              backgroundColor: theme.c.panel,
+              borderRadius: 22,
+              padding: 14,
+              flexDirection: 'row',
+              gap: 14,
+              alignItems: 'center',
+            },
+            elevation(theme),
+          ]}
+        >
+          <Skeleton style={{ width: 44, height: 44, borderRadius: 14 }} />
+          <View style={{ flex: 1, gap: 8 }}>
+            <Skeleton style={{ width: '70%' }} />
+            <Skeleton style={{ width: '45%', height: 10 }} />
+          </View>
+        </View>
+      ))}
     </View>
   );
 }
@@ -95,75 +163,58 @@ export default function MyRequestsScreen() {
   const [scope, setScope] = useState<'active' | 'all'>('active');
   const query = useMyRequests(scope);
   const router = useRouter();
+  const user = useUser();
+  const theme = useTheme();
   const insets = useSafeAreaInsets();
-  const items = query.data?.pages.flatMap((p) => p.items) ?? [];
   const outbox = useOutbox();
+  const items = query.data?.pages.flatMap((p) => p.items) ?? [];
+  // The most recently updated request that is still moving gets the big card.
+  const hero = items[0] && isActive(items[0]) ? items[0] : null;
+  const rest = hero ? items.slice(1) : items;
+  const firstName = user.name.split(' ')[0] ?? user.name;
 
   return (
-    <View style={{ flex: 1 }}>
-      <Stack.Screen
-        options={{
-          headerRight: () => (
-            <Pressable
-              accessibilityRole="button"
-              hitSlop={8}
-              onPress={() => router.push('/profile')}
-            >
-              <Text style={{ color: colors.teal, fontSize: 17 }}>Account</Text>
-            </Pressable>
-          ),
-        }}
-      />
+    <View style={{ flex: 1, backgroundColor: theme.c.paper }}>
       <FlatList
-        contentInsetAdjustmentBehavior="automatic"
-        data={items}
+        data={rest}
         keyExtractor={(r) => r.id}
-        renderItem={({ item }) => <RequestRow item={item} />}
-        contentContainerStyle={{ padding: 16, gap: 10, paddingBottom: 120, flexGrow: 1 }}
+        // The header is drawn by this screen, so the list pads for the notch itself.
+        contentInsetAdjustmentBehavior="never"
+        renderItem={({ item, index }) => <RequestRow item={item} index={index} />}
+        contentContainerStyle={{
+          paddingHorizontal: 18,
+          paddingTop: insets.top + 12,
+          paddingBottom: insets.bottom + 110,
+          gap: 12,
+          flexGrow: 1,
+        }}
         refreshControl={
           <RefreshControl
             refreshing={query.isRefetching}
             onRefresh={() => void query.refetch()}
-            tintColor={colors.teal}
+            tintColor={theme.c.brand}
           />
         }
         onEndReached={() => query.hasNextPage && !query.isFetchingNextPage && query.fetchNextPage()}
         ListHeaderComponent={
-          <View style={{ gap: 10 }}>
-            <View
-              style={{
-                flexDirection: 'row',
-                backgroundColor: '#E8EBF0',
-                borderRadius: 10,
-                padding: 3,
-                marginBottom: 6,
-              }}
-            >
-              {SCOPES.map((s) => (
-                <Pressable
-                  key={s.key}
-                  onPress={() => setScope(s.key)}
-                  accessibilityRole="tab"
-                  accessibilityState={{ selected: scope === s.key }}
-                  style={{
-                    flex: 1,
-                    paddingVertical: 8,
-                    borderRadius: 8,
-                    alignItems: 'center',
-                    backgroundColor: scope === s.key ? colors.panel : 'transparent',
-                  }}
-                >
-                  <Text
-                    style={{
-                      fontSize: 15,
-                      fontWeight: '600',
-                      color: scope === s.key ? colors.ink : colors.muted,
-                    }}
-                  >
-                    {s.label}
-                  </Text>
-                </Pressable>
-              ))}
+          <Animated.View layout={LinearTransition.springify()} style={{ gap: 16, marginBottom: 4 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              <View style={{ flex: 1 }}>
+                <T v="caption" color="muted">
+                  {user.unit ? `${user.unit.buildingName} · ${user.unit.label}` : 'Building Desk'}
+                </T>
+                <T v="display" accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit>
+                  {greeting()}, {firstName}
+                </T>
+              </View>
+              <PressableScale
+                onPress={() => router.push('/profile')}
+                accessibilityRole="button"
+                accessibilityLabel="Account"
+                hitSlop={8}
+              >
+                <Avatar name={user.name} size={44} tone="brand" />
+              </PressableScale>
             </View>
             {query.isError && items.length > 0 ? (
               <StaleNotice onRetry={() => void query.refetch()} />
@@ -171,23 +222,41 @@ export default function MyRequestsScreen() {
             {outbox.items.map((item) => (
               <OutboxRow key={item.key} item={item} outbox={outbox} />
             ))}
-          </View>
+            {hero ? (
+              <Animated.View entering={FadeInDown.springify()}>
+                <HeroCard request={hero} />
+              </Animated.View>
+            ) : null}
+            {items.length > 0 || scope === 'all' ? (
+              <Segmented options={SCOPES} value={scope} onChange={setScope} />
+            ) : null}
+          </Animated.View>
         }
         ListEmptyComponent={
           query.isPending ? (
-            <Loading label="Loading your requests" />
+            <ListSkeleton />
           ) : query.isError ? (
             <CenterMessage
+              icon={TriangleAlert}
+              tone="alarm"
               title="Could not load your requests"
               body={query.error.message}
               action={
                 <Button title="Try again" variant="secondary" onPress={() => query.refetch()} />
               }
             />
-          ) : outbox.items.length > 0 ? undefined : (
+          ) : hero || outbox.items.length > 0 ? undefined : scope === 'active' ? (
             <CenterMessage
-              title={scope === 'active' ? 'Nothing open right now' : 'No requests yet'}
-              body="If something in your home needs fixing, report it and the building team will pick it up."
+              icon={House}
+              tone="ok"
+              title="All quiet at home"
+              body="Nothing is waiting to be fixed. If something breaks, report it and the building team will pick it up."
+            />
+          ) : (
+            <CenterMessage
+              icon={SearchX}
+              title="No requests yet"
+              body="Requests you report are kept here, including the ones that are fixed."
             />
           )
         }
@@ -195,15 +264,19 @@ export default function MyRequestsScreen() {
           query.isFetchingNextPage ? <Loading label="Loading more" /> : undefined
         }
       />
-      <View
-        style={{
-          position: 'absolute',
-          left: 16,
-          right: 16,
-          bottom: insets.bottom + 12,
-        }}
-      >
-        <Button title="Report a problem" onPress={() => router.push('/new')} />
+      <View style={{ position: 'absolute', left: 18, right: 18, bottom: insets.bottom + 12 }}>
+        <Button
+          title="Report a problem"
+          variant="ink"
+          icon={Plus}
+          onPress={() => router.push('/new')}
+          style={{
+            shadowColor: '#000',
+            shadowOpacity: 0.3,
+            shadowRadius: 18,
+            shadowOffset: { width: 0, height: 10 },
+          }}
+        />
       </View>
     </View>
   );

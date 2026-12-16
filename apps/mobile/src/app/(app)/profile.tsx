@@ -1,13 +1,30 @@
-import { useState } from 'react';
-import { Alert, ScrollView, Text, View } from 'react-native';
-import { Button } from '../../components/ui';
+import Constants from 'expo-constants';
+import { Building2, LogOut, Mail, Moon } from 'lucide-react-native';
+import { type ReactNode, useState } from 'react';
+import { Alert, ScrollView, View } from 'react-native';
+import { Avatar, Button, Card, IconTile, T } from '../../components/ui';
 import { useAuth, useUser } from '../../lib/auth';
 import { useOutbox } from '../../lib/offline';
-import { colors } from '../../lib/theme';
+import { useTheme } from '../../lib/theme';
+
+function Row({ icon, label, value }: { icon: ReactNode; label: string; value: string }) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+      {icon}
+      <View style={{ flex: 1 }}>
+        <T v="caption" color="muted">
+          {label}
+        </T>
+        <T v="bodyStrong">{value}</T>
+      </View>
+    </View>
+  );
+}
 
 export default function ProfileScreen() {
   const user = useUser();
   const { signOut } = useAuth();
+  const theme = useTheme();
   const [busy, setBusy] = useState(false);
   const outbox = useOutbox();
 
@@ -33,27 +50,43 @@ export default function ProfileScreen() {
   return (
     <ScrollView
       contentInsetAdjustmentBehavior="automatic"
-      contentContainerStyle={{ padding: 20, gap: 24 }}
+      contentContainerStyle={{ padding: 20, gap: 20 }}
     >
-      <View
-        style={{
-          backgroundColor: colors.panel,
-          borderRadius: 14,
-          borderWidth: 1,
-          borderColor: colors.line,
-          padding: 16,
-          gap: 10,
-        }}
-      >
-        <Text style={{ fontSize: 20, fontWeight: '700', color: colors.ink }}>{user.name}</Text>
-        <Text style={{ fontSize: 15, color: colors.muted }}>{user.email}</Text>
-        {user.unit ? (
-          <Text style={{ fontSize: 15, color: colors.ink }}>
-            {user.unit.buildingName}, unit {user.unit.label}
-          </Text>
-        ) : null}
+      <View style={{ alignItems: 'center', gap: 10, paddingVertical: 12 }}>
+        <Avatar name={user.name} size={84} tone="brand" />
+        <T v="title" accessibilityRole="header">
+          {user.name}
+        </T>
       </View>
-      <Button title="Sign out" variant="danger" busy={busy} onPress={confirmSignOut} />
+      <Card style={{ gap: 18 }}>
+        <Row
+          icon={<IconTile icon={Mail} tone="neutral" size={40} />}
+          label="Email"
+          value={user.email}
+        />
+        {user.unit ? (
+          <Row
+            icon={<IconTile icon={Building2} tone="brand" size={40} />}
+            label="Home"
+            value={`${user.unit.buildingName}, unit ${user.unit.label}`}
+          />
+        ) : null}
+        <Row
+          icon={<IconTile icon={Moon} tone="neutral" size={40} />}
+          label="Appearance"
+          value={`${theme.dark ? 'Night shift (dark)' : 'Daylight (light)'}, follows your phone`}
+        />
+      </Card>
+      <Button
+        title="Sign out"
+        variant="danger"
+        icon={LogOut}
+        busy={busy}
+        onPress={confirmSignOut}
+      />
+      <T v="caption" color="faint" style={{ textAlign: 'center' }}>
+        Building Desk {Constants.expoConfig?.version ?? ''}
+      </T>
     </ScrollView>
   );
 }

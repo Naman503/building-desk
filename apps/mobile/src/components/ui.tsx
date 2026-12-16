@@ -1,156 +1,552 @@
-import { type RequestStatus, STATUS_LABELS } from '@building-desk/shared';
-import type { ReactNode } from 'react';
+import {
+  type Palette,
+  type RequestStatus,
+  STATUS_LABELS,
+  statusTone,
+  type Tone,
+  URGENCY_LABELS,
+  type Urgency,
+  urgencyTone,
+} from '@building-desk/shared';
+import * as Haptics from 'expo-haptics';
+import { type LucideIcon, TriangleAlert, WifiOff } from 'lucide-react-native';
+import { type ReactNode, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
   type PressableProps,
-  StyleSheet,
+  type StyleProp,
   Text,
+  TextInput,
+  type TextInputProps,
+  type TextProps,
   View,
+  type ViewStyle,
 } from 'react-native';
-import { colors, statusStyle } from '../lib/theme';
+import Animated, {
+  Easing,
+  interpolate,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withRepeat,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
+import { elevation, type Theme, type as typeStyles, useTheme } from '../lib/theme';
+
+const SPRING = { damping: 18, stiffness: 320, mass: 0.7 };
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+
+/** Text in one of the type styles, in a theme colour (`muted`) or any colour. */
+export function T({
+  v = 'body',
+  color = 'ink',
+  style,
+  ...rest
+}: TextProps & { v?: keyof typeof typeStyles; color?: keyof Palette | (string & {}) }) {
+  const { c } = useTheme();
+  return (
+    <Text style={[typeStyles[v], { color: c[color as keyof Palette] ?? color }, style]} {...rest} />
+  );
+}
+
+/**
+ * A Pressable that sinks a little under the finger and springs back. With Reduce Motion it
+ * only dims, which still shows the press.
+ */
+export function PressableScale({
+  style,
+  children,
+  scaleTo = 0.97,
+  haptic = false,
+  onPressIn,
+  onPressOut,
+  onPress,
+  ...rest
+}: Omit<PressableProps, 'style' | 'children'> & {
+  style?: StyleProp<ViewStyle>;
+  children: ReactNode;
+  scaleTo?: number;
+  haptic?: boolean;
+}) {
+  const pressed = useSharedValue(0);
+  const reduceMotion = useReducedMotion();
+  const animated = useAnimatedStyle(() => ({
+    transform: [{ scale: reduceMotion ? 1 : interpolate(pressed.value, [0, 1], [1, scaleTo]) }],
+    opacity: reduceMotion ? interpolate(pressed.value, [0, 1], [1, 0.7]) : 1,
+  }));
+  return (
+    <AnimatedPressable
+      onPressIn={(e) => {
+        pressed.value = withSpring(1, SPRING);
+        onPressIn?.(e);
+      }}
+      onPressOut={(e) => {
+        pressed.value = withSpring(0, SPRING);
+        onPressOut?.(e);
+      }}
+      onPress={(e) => {
+        if (haptic) void Haptics.selectionAsync();
+        onPress?.(e);
+      }}
+      style={[style, animated]}
+      {...rest}
+    >
+      {children}
+    </AnimatedPressable>
+  );
+}
+
+type ButtonVariant = 'primary' | 'ink' | 'secondary' | 'danger' | 'quiet';
+
+function buttonColors({ c }: Theme, variant: ButtonVariant) {
+  switch (variant) {
+    case 'primary':
+      return { bg: c.brand, fg: c.brandInk, border: c.brand };
+    case 'ink':
+      return { bg: c.ink, fg: c.paper, border: c.ink };
+    case 'secondary':
+      return { bg: c.panel, fg: c.ink, border: c.line };
+    case 'danger':
+      return { bg: c.alarmSoft, fg: c.alarmText, border: c.alarmSoft };
+    case 'quiet':
+      return { bg: 'transparent', fg: c.brandText, border: 'transparent' };
+  }
+}
 
 export function Button({
   title,
   variant = 'primary',
+  icon: Icon,
   busy,
   disabled,
+  compact,
+  style,
   ...rest
-}: PressableProps & {
+}: Omit<PressableProps, 'style' | 'children'> & {
   title: string;
-  variant?: 'primary' | 'secondary' | 'danger';
+  variant?: ButtonVariant;
+  icon?: LucideIcon;
   busy?: boolean;
+  compact?: boolean;
+  style?: StyleProp<ViewStyle>;
 }) {
-  const off = disabled || busy;
+  const col = buttonColors(useTheme(), variant);
+  const off = !!(disabled || busy);
   return (
-    <Pressable
+    <PressableScale
       accessibilityRole="button"
-      accessibilityState={{ disabled: !!off, busy: !!busy }}
+      accessibilityLabel={title}
+      accessibilityState={{ disabled: off, busy: !!busy }}
       disabled={off}
-      style={({ pressed }) => [
-        styles.button,
-        variant === 'primary' && { backgroundColor: off ? '#7FB3B5' : colors.teal },
-        variant === 'secondary' && styles.secondary,
-        variant === 'danger' && styles.danger,
-        pressed && { opacity: 0.85 },
+      haptic={variant === 'primary' || variant === 'ink'}
+      style={[
+        {
+          height: compact ? 42 : 54,
+          borderRadius: compact ? 13 : 17,
+          paddingHorizontal: compact ? 14 : 20,
+          backgroundColor: col.bg,
+          borderWidth: 1,
+          borderColor: col.border,
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: 8,
+          opacity: disabled && !busy ? 0.45 : 1,
+        },
+        style,
       ]}
       {...rest}
     >
       {busy ? (
-        <ActivityIndicator color={variant === 'primary' ? '#fff' : colors.teal} />
+        <ActivityIndicator color={col.fg} />
       ) : (
-        <Text
-          style={[
-            styles.buttonText,
-            variant !== 'primary' && { color: variant === 'danger' ? colors.alarm : colors.ink },
-          ]}
-        >
-          {title}
-        </Text>
+        <>
+          {Icon ? <Icon size={compact ? 17 : 19} color={col.fg} strokeWidth={2.2} /> : null}
+          <T v={compact ? 'label' : 'bodyStrong'} color={col.fg}>
+            {title}
+          </T>
+        </>
       )}
-    </Pressable>
+    </PressableScale>
   );
 }
 
-export function StatusPill({ status }: { status: RequestStatus }) {
-  const s = statusStyle[status];
+/** A small rounded label in a colour family, with a dot so colour is never the only signal. */
+export function Badge({ label, tone }: { label: string; tone: Tone }) {
+  const t = useTheme().tone(tone);
   return (
-    <View style={[styles.pill, { backgroundColor: s.bg }]}>
-      <Text style={[styles.pillText, { color: s.fg }]}>{STATUS_LABELS[status]}</Text>
+    <View
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        alignSelf: 'flex-start',
+        backgroundColor: t.soft,
+        borderRadius: 999,
+        paddingHorizontal: 10,
+        paddingVertical: 4,
+      }}
+    >
+      <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: t.solid }} />
+      <T v="caption" color={t.text}>
+        {label}
+      </T>
     </View>
   );
 }
 
+export function StatusBadge({ status }: { status: RequestStatus }) {
+  return <Badge label={STATUS_LABELS[status]} tone={statusTone[status]} />;
+}
+
+export function UrgencyBadge({ urgency }: { urgency: Urgency }) {
+  return <Badge label={URGENCY_LABELS[urgency]} tone={urgencyTone[urgency]} />;
+}
+
+/** A rounded square holding an icon, tinted with a colour family. */
+export function IconTile({
+  icon: Icon,
+  tone = 'brand',
+  size = 44,
+}: {
+  icon: LucideIcon;
+  tone?: Tone;
+  size?: number;
+}) {
+  const t = useTheme().tone(tone);
+  return (
+    <View
+      style={{
+        width: size,
+        height: size,
+        borderRadius: size * 0.32,
+        backgroundColor: t.soft,
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
+      <Icon size={size * 0.48} color={t.text} strokeWidth={2} />
+    </View>
+  );
+}
+
+export function Card({ style, children }: { style?: StyleProp<ViewStyle>; children: ReactNode }) {
+  const theme = useTheme();
+  return (
+    <View
+      style={[
+        { backgroundColor: theme.c.panel, borderRadius: 22, padding: 18 },
+        elevation(theme),
+        style,
+      ]}
+    >
+      {children}
+    </View>
+  );
+}
+
+/** A full-area message: empty lists, errors, not found. */
 export function CenterMessage({
+  icon,
+  tone = 'neutral',
   title,
   body,
   action,
 }: {
+  icon?: LucideIcon;
+  tone?: Tone;
   title: string;
   body?: string;
   action?: ReactNode;
 }) {
   return (
-    <View style={styles.center}>
-      <Text style={styles.centerTitle}>{title}</Text>
-      {body ? <Text style={styles.centerBody}>{body}</Text> : null}
-      {action ? <View style={{ marginTop: 16, alignSelf: 'stretch' }}>{action}</View> : null}
+    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32, gap: 10 }}>
+      {icon ? (
+        <View style={{ marginBottom: 6 }}>
+          <IconTile icon={icon} tone={tone} size={64} />
+        </View>
+      ) : null}
+      <T v="heading" style={{ textAlign: 'center' }} accessibilityRole="header">
+        {title}
+      </T>
+      {body ? (
+        <T color="muted" style={{ textAlign: 'center', maxWidth: 320 }}>
+          {body}
+        </T>
+      ) : null}
+      {action ? <View style={{ marginTop: 10, alignSelf: 'stretch' }}>{action}</View> : null}
     </View>
   );
 }
 
 /** Shown above data kept from earlier when refreshing it failed (usually: offline). */
 export function StaleNotice({ onRetry }: { onRetry: () => void }) {
+  const t = useTheme().tone('hold');
   return (
-    <Pressable
+    <PressableScale
       onPress={onRetry}
       accessibilityRole="button"
       accessibilityHint="Tries to load the latest information again"
-      style={styles.staleNotice}
+      style={{
+        flexDirection: 'row',
+        gap: 10,
+        alignItems: 'center',
+        backgroundColor: t.soft,
+        borderRadius: 16,
+        padding: 14,
+      }}
     >
-      <Text style={styles.staleText}>
-        Showing what was loaded earlier. Could not reach Building Desk. Tap to try again.
-      </Text>
-    </Pressable>
+      <WifiOff size={18} color={t.text} />
+      <T v="small" color={t.text} style={{ flex: 1 }}>
+        Showing what was loaded earlier. Tap to try again.
+      </T>
+    </PressableScale>
   );
 }
 
-export function Loading({ label }: { label: string }) {
+export function FormError({ children }: { children: ReactNode }) {
+  const t = useTheme().tone('alarm');
   return (
-    <View style={styles.center} accessibilityLabel={label}>
-      <ActivityIndicator color={colors.teal} />
+    <View
+      accessibilityRole="alert"
+      style={{
+        flexDirection: 'row',
+        gap: 10,
+        backgroundColor: t.soft,
+        borderRadius: 16,
+        padding: 14,
+      }}
+    >
+      <TriangleAlert size={18} color={t.text} style={{ marginTop: 1 }} />
+      <T v="small" color={t.text} style={{ flex: 1 }}>
+        {children}
+      </T>
     </View>
   );
 }
 
-export const styles = StyleSheet.create({
-  staleNotice: {
-    backgroundColor: '#FBF3DC',
-    borderColor: '#EBD596',
-    borderWidth: 1,
-    borderRadius: 10,
-    padding: 12,
-  },
-  staleText: { fontSize: 14, color: '#6B5310' },
-  button: {
-    height: 50,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 18,
-  },
-  secondary: { backgroundColor: colors.panel, borderWidth: 1, borderColor: colors.line },
-  danger: { backgroundColor: colors.panel, borderWidth: 1, borderColor: '#E8B4AF' },
-  buttonText: { color: '#fff', fontSize: 17, fontWeight: '600' },
-  pill: { borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3, alignSelf: 'flex-start' },
-  pillText: { fontSize: 13, fontWeight: '600' },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32 },
-  centerTitle: { fontSize: 17, fontWeight: '600', color: colors.ink, textAlign: 'center' },
-  centerBody: {
-    marginTop: 6,
-    fontSize: 15,
-    color: colors.muted,
-    textAlign: 'center',
-    lineHeight: 21,
-  },
-  input: {
-    backgroundColor: colors.panel,
-    borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 13,
-    fontSize: 17,
-    color: colors.ink,
-  },
-  label: { fontSize: 15, fontWeight: '600', color: colors.ink, marginBottom: 8 },
-  fieldError: { color: colors.alarm, fontSize: 13, marginTop: 6 },
-  formError: {
-    color: colors.alarm,
-    backgroundColor: '#FBEDEC',
-    borderRadius: 10,
-    padding: 12,
-    fontSize: 15,
-    overflow: 'hidden',
-  },
-});
+export function Loading({ label }: { label: string }) {
+  const { c } = useTheme();
+  return (
+    <View
+      style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 }}
+      accessibilityLabel={label}
+    >
+      <ActivityIndicator color={c.brand} />
+    </View>
+  );
+}
+
+/**
+ * A block that gently pulses while content loads, in the shape of what is coming, so nothing
+ * jumps when it arrives. Still with Reduce Motion.
+ */
+export function Skeleton({ style }: { style?: StyleProp<ViewStyle> }) {
+  const { c } = useTheme();
+  const reduceMotion = useReducedMotion();
+  const pulse = useSharedValue(0);
+  useEffect(() => {
+    if (reduceMotion) return;
+    pulse.value = withRepeat(
+      withTiming(1, { duration: 900, easing: Easing.inOut(Easing.quad) }),
+      -1,
+      true,
+    );
+  }, [pulse, reduceMotion]);
+  const animated = useAnimatedStyle(() => ({
+    opacity: interpolate(pulse.value, [0, 1], [1, 0.45]),
+  }));
+  return (
+    <Animated.View
+      style={[{ backgroundColor: c.sunken, borderRadius: 10, height: 14 }, style, animated]}
+    />
+  );
+}
+
+export function TextField({
+  label,
+  error,
+  hint,
+  style,
+  multiline,
+  onFocus,
+  onBlur,
+  ...rest
+}: TextInputProps & { label: string; error?: string; hint?: string }) {
+  const theme = useTheme();
+  const { c } = theme;
+  const [focused, setFocused] = useState(false);
+  return (
+    <View style={{ gap: 8 }}>
+      <T v="label">{label}</T>
+      <View
+        style={{
+          borderRadius: 18,
+          borderWidth: focused || error ? 1.5 : 1,
+          borderColor: error ? c.alarm : focused ? c.brand : c.line,
+          backgroundColor: c.panel,
+          // A soft ring around the focused field, like the portal's.
+          shadowColor: c.brand,
+          shadowOpacity: focused && !theme.dark ? 0.2 : 0,
+          shadowRadius: 8,
+          shadowOffset: { width: 0, height: 0 },
+        }}
+      >
+        <TextInput
+          placeholderTextColor={c.faint}
+          selectionColor={c.brand}
+          keyboardAppearance={theme.dark ? 'dark' : 'light'}
+          accessibilityLabel={label}
+          multiline={multiline}
+          onFocus={(e) => {
+            setFocused(true);
+            onFocus?.(e);
+          }}
+          onBlur={(e) => {
+            setFocused(false);
+            onBlur?.(e);
+          }}
+          style={[
+            typeStyles.body,
+            {
+              color: c.ink,
+              paddingHorizontal: 16,
+              paddingVertical: 14,
+              minHeight: multiline ? 112 : undefined,
+              textAlignVertical: multiline ? 'top' : 'center',
+            },
+            style,
+          ]}
+          {...rest}
+        />
+      </View>
+      {error ? (
+        <T v="small" color={theme.tone('alarm').text}>
+          {error}
+        </T>
+      ) : hint ? (
+        <T v="small" color="muted">
+          {hint}
+        </T>
+      ) : null}
+    </View>
+  );
+}
+
+/** Two or more options with a highlight that slides to the selected one. */
+export function Segmented<K extends string>({
+  options,
+  value,
+  onChange,
+}: {
+  options: readonly { key: K; label: string }[];
+  value: K;
+  onChange: (key: K) => void;
+}) {
+  const theme = useTheme();
+  const [width, setWidth] = useState(0);
+  const index = Math.max(
+    0,
+    options.findIndex((o) => o.key === value),
+  );
+  const segment = width > 0 ? (width - 8) / options.length : 0;
+  const slider = useAnimatedStyle(() => ({
+    transform: [{ translateX: withSpring(index * segment, SPRING) }],
+  }));
+  return (
+    <View
+      accessibilityRole="tablist"
+      onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
+      style={{
+        flexDirection: 'row',
+        padding: 4,
+        borderRadius: 16,
+        backgroundColor: theme.c.sunken,
+      }}
+    >
+      {segment > 0 ? (
+        <Animated.View
+          style={[
+            {
+              position: 'absolute',
+              top: 4,
+              bottom: 4,
+              left: 4,
+              width: segment,
+              borderRadius: 12,
+              backgroundColor: theme.c.panel,
+            },
+            elevation(theme),
+            slider,
+          ]}
+        />
+      ) : null}
+      {options.map((o) => (
+        <Pressable
+          key={o.key}
+          onPress={() => {
+            if (o.key !== value) void Haptics.selectionAsync();
+            onChange(o.key);
+          }}
+          accessibilityRole="tab"
+          accessibilityState={{ selected: o.key === value }}
+          style={{ flex: 1, paddingVertical: 9, alignItems: 'center' }}
+        >
+          <T v="label" color={o.key === value ? 'ink' : 'muted'}>
+            {o.label}
+          </T>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+export function SectionTitle({ title, right }: { title: string; right?: ReactNode }) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+      <T v="heading" accessibilityRole="header">
+        {title}
+      </T>
+      {right}
+    </View>
+  );
+}
+
+/** Initials in a coloured circle, for people. */
+export function Avatar({
+  name,
+  size = 36,
+  tone = 'glow',
+}: {
+  name: string;
+  size?: number;
+  tone?: Tone;
+}) {
+  const t = useTheme().tone(tone);
+  const initials = name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase())
+    .join('');
+  return (
+    <View
+      style={{
+        width: size,
+        height: size,
+        borderRadius: size / 2,
+        backgroundColor: t.soft,
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      <T v="label" color={t.text} style={{ fontSize: size * 0.38, lineHeight: size * 0.5 }}>
+        {initials}
+      </T>
+    </View>
+  );
+}

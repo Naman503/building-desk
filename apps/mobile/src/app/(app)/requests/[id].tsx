@@ -1,50 +1,75 @@
 import {
   CATEGORY_LABELS,
+  categoryTone,
   type RequestDetail,
   type RequestEvent,
   type RequestStatus,
   STATUS_LABELS,
-  URGENCY_LABELS,
 } from '@building-desk/shared';
 import { Stack, useLocalSearchParams } from 'expo-router';
+import {
+  ArrowUp,
+  Building2,
+  CircleCheck,
+  Clock,
+  type LucideIcon,
+  MapPin,
+  RotateCcw,
+  SearchX,
+  TriangleAlert,
+  X,
+} from 'lucide-react-native';
 import { useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
-  KeyboardAvoidingView,
-  Platform,
   RefreshControl,
   ScrollView,
-  Text,
   TextInput,
   View,
 } from 'react-native';
+import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import { z } from 'zod';
+import { categoryIcon } from '../../../components/icons';
 import { Photos } from '../../../components/Photos';
+import { TrackerSteps } from '../../../components/Tracker';
 import {
+  Avatar,
   Button,
+  Card,
   CenterMessage,
-  Loading,
+  IconTile,
+  PressableScale,
+  SectionTitle,
+  Skeleton,
   StaleNotice,
-  StatusPill,
-  styles,
+  StatusBadge,
+  T,
+  UrgencyBadge,
 } from '../../../components/ui';
 import { ApiError } from '../../../lib/api';
 import { timeAgo } from '../../../lib/format';
 import { useComment, useRequest, useTransition } from '../../../lib/queries';
-import { colors, tenantStatusText, urgencyColor } from '../../../lib/theme';
+import { tenantStatusText, type as typeStyles, useTheme } from '../../../lib/theme';
 
 /** What each tenant action is called, and whether it needs a confirmation first. */
 const ACTIONS: Partial<
   Record<
     RequestStatus,
-    { label: string; variant: 'primary' | 'secondary' | 'danger'; confirm?: string }
+    {
+      label: string;
+      variant: 'primary' | 'secondary' | 'danger';
+      icon: LucideIcon;
+      confirm?: string;
+    }
   >
 > = {
-  closed: { label: 'It is fixed, close it', variant: 'primary' },
-  in_progress: { label: 'Not fixed, reopen it', variant: 'secondary' },
+  closed: { label: 'It is fixed, close it', variant: 'primary', icon: CircleCheck },
+  in_progress: { label: 'Not fixed, reopen it', variant: 'secondary', icon: RotateCcw },
   cancelled: {
     label: 'Cancel request',
     variant: 'danger',
+    icon: X,
     confirm: 'The building team will stop working on it.',
   },
 };
@@ -82,58 +107,65 @@ function visibleEvents(events: RequestEvent[]) {
   );
 }
 
-function Timeline({ events }: { events: RequestEvent[] }) {
-  const list = visibleEvents(events);
+/** Messages as chat bubbles (the tenant's own on the right), other events as quiet lines. */
+function History({ events }: { events: RequestEvent[] }) {
+  const { c, tone } = useTheme();
   return (
-    <View style={{ gap: 0 }}>
-      {list.map((e, i) => {
+    <View style={{ gap: 12 }}>
+      {visibleEvents(events).map((e) => {
         const note = typeof e.data.note === 'string' ? e.data.note : null;
-        return (
-          <View key={e.id} style={{ flexDirection: 'row', gap: 12 }}>
-            <View style={{ alignItems: 'center', width: 12 }}>
+        if (e.type === 'comment') {
+          const mine = e.actor?.role === 'tenant';
+          return (
+            <Animated.View
+              key={e.id}
+              entering={FadeIn}
+              style={{ alignItems: mine ? 'flex-end' : 'flex-start', gap: 4 }}
+            >
               <View
                 style={{
-                  width: 10,
-                  height: 10,
-                  borderRadius: 5,
-                  marginTop: 5,
-                  backgroundColor: e.type === 'comment' ? colors.panel : colors.teal,
-                  borderWidth: 2,
-                  borderColor: colors.teal,
+                  maxWidth: '86%',
+                  backgroundColor: mine ? c.brand : c.panel,
+                  borderRadius: 20,
+                  borderBottomRightRadius: mine ? 6 : 20,
+                  borderBottomLeftRadius: mine ? 20 : 6,
+                  paddingHorizontal: 14,
+                  paddingVertical: 10,
+                  borderWidth: mine ? 0 : 1,
+                  borderColor: c.line,
                 }}
-              />
-              {i < list.length - 1 ? (
-                <View style={{ flex: 1, width: 2, backgroundColor: colors.line }} />
-              ) : null}
-            </View>
-            <View style={{ flex: 1, paddingBottom: 18 }}>
-              <Text style={{ fontSize: 15, color: colors.ink, fontWeight: '500' }}>
-                {eventText(e)}
-              </Text>
-              {e.type === 'comment' ? (
-                <Text
-                  style={{
-                    marginTop: 6,
-                    fontSize: 15,
-                    color: colors.ink,
-                    backgroundColor: colors.panel,
-                    borderWidth: 1,
-                    borderColor: colors.line,
-                    borderRadius: 10,
-                    padding: 10,
-                    lineHeight: 21,
-                    overflow: 'hidden',
-                  }}
-                >
-                  {String(e.data.body ?? '')}
-                </Text>
-              ) : null}
+              >
+                <T color={mine ? c.brandInk : 'ink'}>{String(e.data.body ?? '')}</T>
+              </View>
+              <T v="caption" color="muted">
+                {mine ? 'You' : (e.actor?.name ?? 'Building team')} · {timeAgo(e.createdAt)}
+              </T>
+            </Animated.View>
+          );
+        }
+        return (
+          <View key={e.id} style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-start' }}>
+            <View
+              style={{
+                width: 8,
+                height: 8,
+                borderRadius: 4,
+                marginTop: 6,
+                backgroundColor: tone('brand').solid,
+              }}
+            />
+            <View style={{ flex: 1 }}>
+              <T v="small">
+                {eventText(e)}{' '}
+                <T v="small" color="muted">
+                  · {timeAgo(e.createdAt)}
+                </T>
+              </T>
               {note ? (
-                <Text style={{ marginTop: 4, fontSize: 14, color: colors.muted }}>“{note}”</Text>
+                <T v="small" color="muted" style={{ marginTop: 2 }}>
+                  “{note}”
+                </T>
               ) : null}
-              <Text style={{ marginTop: 4, fontSize: 13, color: colors.muted }}>
-                {timeAgo(e.createdAt)}
-              </Text>
             </View>
           </View>
         );
@@ -178,6 +210,7 @@ function Actions({ request }: { request: RequestDetail }) {
             key={s}
             title={a.label}
             variant={a.variant}
+            icon={a.icon}
             busy={transition.isPending && transition.variables?.to === s}
             disabled={transition.isPending}
             onPress={() => run(s)}
@@ -188,69 +221,137 @@ function Actions({ request }: { request: RequestDetail }) {
   );
 }
 
-function CommentBox({ id }: { id: string }) {
+/** A message box with a round send button, like a chat. */
+function Composer({ id }: { id: string }) {
+  const theme = useTheme();
+  const { c } = theme;
   const [body, setBody] = useState('');
   const comment = useComment(id);
+  const canSend = body.trim().length > 0 && !comment.isPending;
   const send = () => {
     const text = body.trim();
     if (!text) return;
     comment.mutate(text, { onSuccess: () => setBody('') });
   };
   return (
-    <View style={{ gap: 8 }}>
-      <Text style={styles.label}>Add a message for the building team</Text>
-      <TextInput
-        style={[styles.input, { minHeight: 80, textAlignVertical: 'top' }]}
-        value={body}
-        onChangeText={setBody}
-        multiline
-        maxLength={2000}
-        placeholder="e.g. I will be home after 5pm"
-        placeholderTextColor="#98A1AE"
-        accessibilityLabel="Message for the building team"
-      />
-      {comment.isError ? <Text style={styles.fieldError}>{comment.error.message}</Text> : null}
-      <Button
-        title="Send message"
-        variant="secondary"
-        busy={comment.isPending}
-        disabled={!body.trim()}
-        onPress={send}
-      />
+    <View style={{ gap: 6 }}>
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'flex-end',
+          gap: 8,
+          backgroundColor: c.panel,
+          borderRadius: 24,
+          borderWidth: 1,
+          borderColor: c.line,
+          padding: 6,
+          paddingLeft: 16,
+        }}
+      >
+        <TextInput
+          value={body}
+          onChangeText={setBody}
+          multiline
+          maxLength={2000}
+          placeholder="Message the building team"
+          placeholderTextColor={c.faint}
+          selectionColor={c.brand}
+          keyboardAppearance={theme.dark ? 'dark' : 'light'}
+          accessibilityLabel="Message for the building team"
+          style={[typeStyles.body, { flex: 1, color: c.ink, paddingVertical: 8, maxHeight: 140 }]}
+        />
+        <PressableScale
+          onPress={send}
+          disabled={!canSend}
+          haptic
+          accessibilityRole="button"
+          accessibilityLabel="Send message"
+          accessibilityState={{ disabled: !canSend, busy: comment.isPending }}
+          style={{
+            width: 38,
+            height: 38,
+            borderRadius: 19,
+            alignItems: 'center',
+            justifyContent: 'center',
+            backgroundColor: canSend ? c.brand : c.sunken,
+          }}
+        >
+          {comment.isPending ? (
+            <ActivityIndicator color={c.brandInk} />
+          ) : (
+            <ArrowUp size={20} color={canSend ? c.brandInk : c.faint} strokeWidth={2.6} />
+          )}
+        </PressableScale>
+      </View>
+      {comment.isError ? (
+        <T v="small" color={theme.tone('alarm').text}>
+          {comment.error.message}
+        </T>
+      ) : (
+        <T v="caption" color="muted" style={{ paddingHorizontal: 8 }}>
+          e.g. when you are home, or how to get in
+        </T>
+      )}
+    </View>
+  );
+}
+
+function Detail({ icon: Icon, label, value }: { icon: LucideIcon; label: string; value: string }) {
+  const { c } = useTheme();
+  return (
+    <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
+      <Icon size={18} color={c.muted} />
+      <T v="small" color="muted" style={{ width: 70 }}>
+        {label}
+      </T>
+      <T v="small" style={{ flex: 1 }}>
+        {value}
+      </T>
+    </View>
+  );
+}
+
+/** The shape of the request screen while it loads. */
+function DetailSkeleton() {
+  return (
+    <View style={{ padding: 20, gap: 14 }} accessibilityLabel="Loading request">
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <Skeleton style={{ width: 90, height: 22, borderRadius: 11 }} />
+        <Skeleton style={{ width: 70, height: 22, borderRadius: 11 }} />
+      </View>
+      <Skeleton style={{ width: '85%', height: 26 }} />
+      <Skeleton style={{ width: '60%' }} />
+      <Skeleton style={{ height: 220, borderRadius: 22, marginTop: 10 }} />
+      <Skeleton style={{ height: 120, borderRadius: 22 }} />
     </View>
   );
 }
 
 export default function RequestDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const theme = useTheme();
   // The id comes from the route, which a deep link controls: only a UUID reaches the API.
   const validId = z.uuid().safeParse(id).success;
   const query = useRequest(id, validId);
 
-  if (!validId) {
-    return (
-      <CenterMessage
-        title="Request not found"
-        body="It may have been removed, or it belongs to another account."
-      />
-    );
-  }
-  if (query.isPending) return <Loading label="Loading request" />;
+  const notFound = (
+    <CenterMessage
+      icon={SearchX}
+      title="Request not found"
+      body="It may have been removed, or it belongs to another account."
+    />
+  );
+  if (!validId) return notFound;
+  if (query.isPending) return <DetailSkeleton />;
   if (query.isError && !query.data) {
-    const notFound = query.error instanceof ApiError && query.error.status === 404;
+    if (query.error instanceof ApiError && query.error.status === 404) return notFound;
     return (
       <CenterMessage
-        title={notFound ? 'Request not found' : 'Could not load this request'}
-        body={
-          notFound
-            ? 'It may have been removed, or it belongs to another account.'
-            : query.error.message
-        }
-        action={
-          notFound ? undefined : (
-            <Button title="Try again" variant="secondary" onPress={() => query.refetch()} />
-          )
-        }
+        icon={TriangleAlert}
+        tone="alarm"
+        title="Could not load this request"
+        body={query.error.message}
+        action={<Button title="Try again" variant="secondary" onPress={() => query.refetch()} />}
       />
     );
   }
@@ -258,80 +359,80 @@ export default function RequestDetailScreen() {
   const r = query.data;
   const isOpen = !['closed', 'cancelled'].includes(r.status);
   return (
-    <KeyboardAvoidingView
-      style={{ flex: 1 }}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      keyboardVerticalOffset={90}
-    >
+    <>
       <Stack.Screen options={{ title: r.ref }} />
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={{ padding: 20, gap: 24, paddingBottom: 48 }}
+        contentContainerStyle={{ padding: 20, gap: 20, paddingBottom: 48 }}
         keyboardShouldPersistTaps="handled"
+        // iOS keeps the focused message box above the keyboard by itself.
+        automaticallyAdjustKeyboardInsets
+        keyboardDismissMode="interactive"
         refreshControl={
           <RefreshControl
             refreshing={query.isRefetching}
             onRefresh={() => void query.refetch()}
-            tintColor={colors.teal}
+            tintColor={theme.c.brand}
           />
         }
       >
         {query.isError ? <StaleNotice onRetry={() => void query.refetch()} /> : null}
-        <View style={{ gap: 10 }}>
-          <StatusPill status={r.status} />
-          <Text style={{ fontSize: 24, fontWeight: '700', color: colors.ink }}>{r.title}</Text>
-          <Text style={{ fontSize: 16, color: colors.ink, lineHeight: 22 }}>
-            {tenantStatusText[r.status]}
-          </Text>
-          {r.assignee && isOpen ? (
-            <Text style={{ fontSize: 15, color: colors.muted }}>Technician: {r.assignee.name}</Text>
-          ) : null}
-        </View>
+
+        <Animated.View entering={FadeInDown.springify()} style={{ gap: 12 }}>
+          <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
+            <IconTile icon={categoryIcon[r.category]} tone={categoryTone[r.category]} size={48} />
+            <View style={{ gap: 6, flex: 1 }}>
+              <T v="caption" color="muted">
+                {CATEGORY_LABELS[r.category]}
+              </T>
+              <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
+                <StatusBadge status={r.status} />
+                <UrgencyBadge urgency={r.urgency} />
+              </View>
+            </View>
+          </View>
+          <T v="title" accessibilityRole="header">
+            {r.title}
+          </T>
+          <T color="muted">{tenantStatusText[r.status]}</T>
+        </Animated.View>
+
+        {r.status !== 'cancelled' ? (
+          <Card style={{ paddingBottom: 4 }}>
+            <TrackerSteps request={r} />
+          </Card>
+        ) : null}
+
+        {r.assignee && isOpen ? (
+          <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            <Avatar name={r.assignee.name} size={44} />
+            <View style={{ flex: 1 }}>
+              <T v="bodyStrong">{r.assignee.name}</T>
+              <T v="small" color="muted">
+                Your technician
+              </T>
+            </View>
+          </Card>
+        ) : null}
 
         <Actions request={r} />
 
-        <View
-          style={{
-            backgroundColor: colors.panel,
-            borderRadius: 14,
-            borderWidth: 1,
-            borderColor: colors.line,
-            padding: 16,
-            gap: 12,
-          }}
-        >
-          <Text style={{ fontSize: 16, color: colors.ink, lineHeight: 22 }}>{r.description}</Text>
-          <View style={{ height: 1, backgroundColor: colors.line }} />
-          <Detail label="Type" value={CATEGORY_LABELS[r.category]} />
-          <Detail label="Urgency" value={URGENCY_LABELS[r.urgency]} dot={urgencyColor[r.urgency]} />
-          {r.location ? <Detail label="Where" value={r.location} /> : null}
-          <Detail label="Home" value={`${r.building.name}, ${r.unit.label}`} />
-          <Detail label="Reported" value={timeAgo(r.createdAt)} />
-        </View>
+        <Card style={{ gap: 14 }}>
+          <T>{r.description}</T>
+          <View style={{ height: 1, backgroundColor: theme.c.line }} />
+          {r.location ? <Detail icon={MapPin} label="Where" value={r.location} /> : null}
+          <Detail icon={Building2} label="Home" value={`${r.building.name}, ${r.unit.label}`} />
+          <Detail icon={Clock} label="Reported" value={timeAgo(r.createdAt)} />
+        </Card>
 
         <Photos request={r} />
 
-        <View style={{ gap: 12 }}>
-          <Text style={{ fontSize: 20, fontWeight: '700', color: colors.ink }}>History</Text>
-          <Timeline events={r.events} />
+        <View style={{ gap: 14 }}>
+          <SectionTitle title="Messages and updates" />
+          <History events={r.events} />
+          {isOpen ? <Composer id={r.id} /> : null}
         </View>
-
-        {isOpen ? <CommentBox id={r.id} /> : null}
       </ScrollView>
-    </KeyboardAvoidingView>
-  );
-}
-
-function Detail({ label, value, dot }: { label: string; value: string; dot?: string }) {
-  return (
-    <View style={{ flexDirection: 'row', gap: 12 }}>
-      <Text style={{ width: 84, fontSize: 15, color: colors.muted }}>{label}</Text>
-      <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-        {dot ? (
-          <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: dot }} />
-        ) : null}
-        <Text style={{ fontSize: 15, color: colors.ink, flexShrink: 1 }}>{value}</Text>
-      </View>
-    </View>
+    </>
   );
 }

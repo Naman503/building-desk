@@ -1,9 +1,10 @@
 import { acceptInviteBodySchema } from '@building-desk/shared';
-import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, Text, TextInput, View } from 'react-native';
-import { Button, styles } from '../../components/ui';
+import { Ticket } from 'lucide-react-native';
+import { type ComponentProps, useState } from 'react';
+import { ScrollView, View } from 'react-native';
+import { Button, FormError, IconTile, T, TextField } from '../../components/ui';
 import { ApiError, acceptInvite } from '../../lib/api';
-import { colors } from '../../lib/theme';
+import { font } from '../../lib/theme';
 
 type Field = 'code' | 'email' | 'password';
 
@@ -12,8 +13,6 @@ export default function InviteScreen() {
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-
-  const set = (field: Field) => (text: string) => setValues((v) => ({ ...v, [field]: text }));
 
   async function submit() {
     setFormError(null);
@@ -52,44 +51,38 @@ export default function InviteScreen() {
   const field = (
     key: Field,
     label: string,
-    props: React.ComponentProps<typeof TextInput>,
-    hint?: string,
+    props: Omit<ComponentProps<typeof TextField>, 'label'>,
   ) => (
-    <View>
-      <Text style={styles.label}>{label}</Text>
-      <TextInput
-        style={[styles.input, errors[key] && { borderColor: colors.alarm }]}
-        value={values[key]}
-        onChangeText={set(key)}
-        accessibilityLabel={label}
-        {...props}
-      />
-      {errors[key] ? (
-        <Text style={styles.fieldError}>{errors[key]}</Text>
-      ) : hint ? (
-        <Text style={{ color: colors.muted, fontSize: 13, marginTop: 6 }}>{hint}</Text>
-      ) : null}
-    </View>
+    <TextField
+      {...props}
+      label={label}
+      value={values[key]}
+      onChangeText={(text) => setValues((v) => ({ ...v, [key]: text }))}
+      error={errors[key]}
+    />
   );
 
   return (
-    <KeyboardAvoidingView
-      style={{ flex: 1 }}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-    >
+    <>
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={{ padding: 24, gap: 18 }}
         keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
       >
-        <Text style={{ fontSize: 17, color: colors.muted, lineHeight: 23 }}>
-          Your building manager gave you an 8-character code. Use it with the email they have on
-          file, then choose a password.
-        </Text>
+        <View style={{ flexDirection: 'row', gap: 14, alignItems: 'center' }}>
+          <IconTile icon={Ticket} tone="glow" size={52} />
+          <T color="muted" style={{ flex: 1 }}>
+            Your building manager gave you an 8-character code. Use it with the email they have on
+            file, then choose a password.
+          </T>
+        </View>
         {field('code', 'Invite code', {
           autoCapitalize: 'characters',
           autoCorrect: false,
           maxLength: 8,
+          placeholder: 'ABCD2345',
+          style: { fontFamily: font.mono, fontSize: 20, letterSpacing: 4 },
         })}
         {field('email', 'Email', {
           autoCapitalize: 'none',
@@ -97,19 +90,15 @@ export default function InviteScreen() {
           autoComplete: 'email',
           textContentType: 'username',
         })}
-        {field(
-          'password',
-          'New password',
-          { secureTextEntry: true, autoComplete: 'new-password', textContentType: 'newPassword' },
-          'At least 10 characters, with a number or symbol.',
-        )}
-        {formError ? (
-          <Text style={styles.formError} accessibilityRole="alert">
-            {formError}
-          </Text>
-        ) : null}
+        {field('password', 'New password', {
+          secureTextEntry: true,
+          autoComplete: 'new-password',
+          textContentType: 'newPassword',
+          hint: 'At least 10 characters, with a number or symbol.',
+        })}
+        {formError ? <FormError>{formError}</FormError> : null}
         <Button title="Join and sign in" busy={busy} onPress={submit} />
       </ScrollView>
-    </KeyboardAvoidingView>
+    </>
   );
 }

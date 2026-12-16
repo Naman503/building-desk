@@ -1,13 +1,15 @@
 import { useRouter } from 'expo-router';
+import { Ticket } from 'lucide-react-native';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, Text, TextInput, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { Button, styles } from '../../components/ui';
+import { ScrollView, useWindowDimensions, View } from 'react-native';
+import Animated, { FadeInDown } from 'react-native-reanimated';
+import { BrandHero } from '../../components/BrandHero';
+import { Button, FormError, T, TextField } from '../../components/ui';
 import { ApiError, signIn } from '../../lib/api';
-import { colors } from '../../lib/theme';
 
 export default function SignInScreen() {
   const router = useRouter();
+  const { height } = useWindowDimensions();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -35,73 +37,60 @@ export default function SignInScreen() {
   }
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: colors.paper }}>
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    <>
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
+        contentContainerStyle={{ paddingBottom: 32 }}
       >
-        <ScrollView
-          contentContainerStyle={{ padding: 24, paddingTop: 56, gap: 18 }}
-          keyboardShouldPersistTaps="handled"
+        <BrandHero height={Math.max(300, height * 0.42)}>
+          <T v="display" color="#FFFFFF" accessibilityRole="header">
+            Building Desk
+          </T>
+          <T
+            color="rgba(255,255,255,0.78)"
+            style={{ marginTop: 6, textAlign: 'center', paddingHorizontal: 40 }}
+          >
+            Report a problem at home and follow it until it is fixed.
+          </T>
+        </BrandHero>
+        <Animated.View
+          entering={FadeInDown.duration(420).springify()}
+          style={{ padding: 24, gap: 18 }}
         >
-          <View style={{ marginBottom: 12 }}>
-            <View
-              style={{
-                width: 44,
-                height: 6,
-                borderRadius: 3,
-                backgroundColor: colors.safety,
-                marginBottom: 20,
-              }}
-            />
-            <Text style={{ fontSize: 32, fontWeight: '700', color: colors.ink }}>
-              Building Desk
-            </Text>
-            <Text style={{ fontSize: 17, color: colors.muted, marginTop: 6, lineHeight: 23 }}>
-              Report a problem in your home and follow it until it is fixed.
-            </Text>
-          </View>
-          <View>
-            <Text style={styles.label}>Email</Text>
-            <TextInput
-              style={styles.input}
-              value={email}
-              onChangeText={setEmail}
-              autoCapitalize="none"
-              autoComplete="email"
-              keyboardType="email-address"
-              textContentType="username"
-              accessibilityLabel="Email"
-              returnKeyType="next"
-            />
-          </View>
-          <View>
-            <Text style={styles.label}>Password</Text>
-            <TextInput
-              style={styles.input}
-              value={password}
-              onChangeText={setPassword}
-              secureTextEntry
-              autoComplete="current-password"
-              textContentType="password"
-              accessibilityLabel="Password"
-              returnKeyType="go"
-              onSubmitEditing={submit}
-            />
-          </View>
-          {error ? (
-            <Text style={styles.formError} accessibilityRole="alert">
-              {error}
-            </Text>
-          ) : null}
-          <Button title="Sign in" busy={busy} onPress={submit} />
-          <Button
-            title="I have an invite code"
-            variant="secondary"
-            onPress={() => router.push('/invite')}
+          <TextField
+            label="Email"
+            value={email}
+            onChangeText={setEmail}
+            autoCapitalize="none"
+            autoComplete="email"
+            keyboardType="email-address"
+            textContentType="username"
+            returnKeyType="next"
+            placeholder="you@example.com"
           />
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+          <TextField
+            label="Password"
+            value={password}
+            onChangeText={setPassword}
+            secureTextEntry
+            autoComplete="current-password"
+            textContentType="password"
+            returnKeyType="go"
+            onSubmitEditing={submit}
+          />
+          {error ? <FormError>{error}</FormError> : null}
+          <View style={{ gap: 10, marginTop: 4 }}>
+            <Button title="Sign in" busy={busy} onPress={submit} />
+            <Button
+              title="I have an invite code"
+              variant="secondary"
+              icon={Ticket}
+              onPress={() => router.push('/invite')}
+            />
+          </View>
+        </Animated.View>
+      </ScrollView>
+    </>
   );
 }

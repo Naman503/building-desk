@@ -1,7 +1,8 @@
 import type { Attachment, RequestDetail } from '@building-desk/shared';
 import { Image } from 'expo-image';
+import { ImagePlus, X } from 'lucide-react-native';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { ActivityIndicator, Alert, Modal, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Modal, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { currentAccessToken, onSessionChange, refreshSession } from '../lib/api';
 import { apiBaseUrl } from '../lib/config';
@@ -9,7 +10,8 @@ import { timeAgo } from '../lib/format';
 import { type OutboxPhoto, PhotosNotSent } from '../lib/outbox';
 import { deletePhotos, type PickSource, photoLimit, pickPhotos } from '../lib/photos';
 import { useAddPhotos, withUploadKeys } from '../lib/queries';
-import { colors } from '../lib/theme';
+import { useTheme } from '../lib/theme';
+import { Button, SectionTitle, T } from './ui';
 
 type Size = 'thumb' | 'full';
 
@@ -38,6 +40,7 @@ function RemotePhoto({
   onPress?: () => void;
   label?: string;
 }) {
+  const { c } = useTheme();
   const token = useAccessToken();
   const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);
@@ -73,10 +76,12 @@ function RemotePhoto({
         accessibilityLabel={`${label ? `${label}. ` : ''}Could not load. Tap to try again.`}
         style={[
           style,
-          { alignItems: 'center', justifyContent: 'center', backgroundColor: colors.line },
+          { alignItems: 'center', justifyContent: 'center', backgroundColor: c.sunken },
         ]}
       >
-        <Text style={{ fontSize: 12, color: colors.muted, textAlign: 'center' }}>Tap to load</Text>
+        <T v="caption" color="muted" style={{ textAlign: 'center' }}>
+          Tap to load
+        </T>
       </Pressable>
     );
   }
@@ -92,7 +97,7 @@ function RemotePhoto({
       contentFit={size === 'thumb' ? 'cover' : 'contain'}
       transition={150}
       onError={onError}
-      style={[style, { backgroundColor: size === 'thumb' ? colors.line : 'transparent' }]}
+      style={[style, { backgroundColor: size === 'thumb' ? c.sunken : 'transparent' }]}
       accessible={!onPress}
     />
   );
@@ -105,6 +110,7 @@ function RemotePhoto({
 }
 
 export function Photos({ request: r }: { request: RequestDetail }) {
+  const theme = useTheme();
   const add = useAddPhotos(r.id);
   const [preparing, setPreparing] = useState(false);
   const [viewing, setViewing] = useState<Attachment | null>(null);
@@ -168,74 +174,96 @@ export function Photos({ request: r }: { request: RequestDetail }) {
     setUnsent([]);
   }
 
+  const pickSource = () =>
+    Alert.alert('Add a photo', undefined, [
+      { text: 'Take photo', onPress: () => void addFrom('camera') },
+      { text: 'Choose from library', onPress: () => void addFrom('library') },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
+  const hold = theme.tone('hold');
+
   return (
-    <View style={{ gap: 10 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-        <Text style={{ fontSize: 20, fontWeight: '700', color: colors.ink }}>
-          Photos{' '}
-          <Text style={{ fontSize: 15, fontWeight: '400', color: colors.muted }}>
-            {r.attachments.length} of {photoLimit}
-          </Text>
-        </Text>
-        {r.canAddPhotos ? (
-          <Pressable
-            disabled={busy}
-            onPress={() =>
-              Alert.alert('Add a photo', undefined, [
-                { text: 'Take photo', onPress: () => void addFrom('camera') },
-                { text: 'Choose from library', onPress: () => void addFrom('library') },
-                { text: 'Cancel', style: 'cancel' },
-              ])
-            }
-            accessibilityRole="button"
-            accessibilityLabel="Add a photo"
-            hitSlop={8}
-            style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}
-          >
-            {busy ? <ActivityIndicator color={colors.teal} /> : null}
-            <Text style={{ fontSize: 16, fontWeight: '600', color: colors.teal }}>
-              {add.isPending ? 'Sending…' : 'Add photo'}
-            </Text>
-          </Pressable>
-        ) : null}
-      </View>
+    <View style={{ gap: 12 }}>
+      <SectionTitle
+        title={`Photos · ${r.attachments.length} of ${photoLimit}`}
+        right={
+          r.canAddPhotos && r.attachments.length > 0 ? (
+            <Button
+              compact
+              variant="quiet"
+              icon={busy ? undefined : ImagePlus}
+              title={add.isPending ? 'Sending…' : 'Add photo'}
+              busy={preparing}
+              disabled={busy}
+              onPress={pickSource}
+            />
+          ) : null
+        }
+      />
 
       {unsent.length > 0 && !add.isPending ? (
         <View
           accessibilityLiveRegion="polite"
-          style={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: 12,
-            padding: 12,
-            borderRadius: 10,
-            backgroundColor: colors.panel,
-            borderWidth: 1,
-            borderColor: colors.line,
-          }}
+          style={{ gap: 10, padding: 14, borderRadius: 18, backgroundColor: hold.soft }}
         >
-          <Text style={{ flex: 1, fontSize: 15, color: colors.ink }}>
+          <T v="small" color={hold.text}>
             {unsent.length === 1 ? 'A photo was' : `${unsent.length} photos were`} not sent. Check
             your connection.
-          </Text>
-          <Pressable onPress={() => send(unsent)} accessibilityRole="button" hitSlop={8}>
-            <Text style={{ fontSize: 16, fontWeight: '600', color: colors.teal }}>Try again</Text>
-          </Pressable>
-          <Pressable
-            onPress={discardUnsent}
-            accessibilityRole="button"
-            accessibilityLabel={unsent.length === 1 ? 'Discard the photo' : 'Discard the photos'}
-            hitSlop={8}
-          >
-            <Text style={{ fontSize: 16, color: colors.muted }}>Discard</Text>
-          </Pressable>
+          </T>
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            <Button
+              compact
+              title="Try again"
+              variant="secondary"
+              style={{ flex: 1 }}
+              onPress={() => send(unsent)}
+            />
+            <Button
+              compact
+              title="Discard"
+              variant="danger"
+              style={{ flex: 1 }}
+              onPress={discardUnsent}
+              accessibilityLabel={unsent.length === 1 ? 'Discard the photo' : 'Discard the photos'}
+            />
+          </View>
         </View>
       ) : null}
 
       {r.attachments.length === 0 ? (
-        <Text style={{ fontSize: 15, color: colors.muted }}>
-          A photo helps the technician bring the right parts.
-        </Text>
+        r.canAddPhotos ? (
+          <Pressable
+            onPress={pickSource}
+            disabled={busy}
+            accessibilityRole="button"
+            accessibilityLabel="Add a photo"
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 14,
+              padding: 16,
+              borderRadius: 20,
+              borderWidth: 1.5,
+              borderStyle: 'dashed',
+              borderColor: theme.c.brand,
+              backgroundColor: theme.c.brandSoft,
+            }}
+          >
+            {busy ? (
+              <ActivityIndicator color={theme.c.brand} />
+            ) : (
+              <ImagePlus size={24} color={theme.c.brandText} />
+            )}
+            <View style={{ flex: 1 }}>
+              <T v="bodyStrong" color={theme.c.brandText}>
+                {add.isPending ? 'Sending…' : 'Add a photo'}
+              </T>
+              <T v="small" color="muted">
+                It helps the technician bring the right parts.
+              </T>
+            </View>
+          </Pressable>
+        ) : null
       ) : (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
           {r.attachments.map((a, i) => (
@@ -244,7 +272,7 @@ export function Photos({ request: r }: { request: RequestDetail }) {
               requestId={r.id}
               photo={a}
               size="thumb"
-              style={{ width: 96, height: 96, borderRadius: 10 }}
+              style={{ width: 100, height: 100, borderRadius: 18 }}
               onPress={() => setViewing(a)}
               label={`Photo ${i + 1}, added by ${a.uploadedBy.name} ${timeAgo(a.createdAt)}`}
             />
@@ -267,16 +295,24 @@ export function Photos({ request: r }: { request: RequestDetail }) {
               padding: 16,
             }}
           >
-            <Text style={{ color: '#D0D5DC', fontSize: 14, flex: 1 }}>
+            <T v="small" color="#D0D5DC" style={{ flex: 1 }}>
               {viewing ? `Added by ${viewing.uploadedBy.name} ${timeAgo(viewing.createdAt)}` : ''}
-            </Text>
+            </T>
             <Pressable
               onPress={() => setViewing(null)}
               accessibilityRole="button"
               accessibilityLabel="Close photo"
               hitSlop={12}
+              style={{
+                width: 36,
+                height: 36,
+                borderRadius: 18,
+                alignItems: 'center',
+                justifyContent: 'center',
+                backgroundColor: 'rgba(255,255,255,0.16)',
+              }}
             >
-              <Text style={{ color: '#fff', fontSize: 17, fontWeight: '600' }}>Done</Text>
+              <X size={20} color="#fff" />
             </Pressable>
           </View>
           {viewing ? (

@@ -2,29 +2,31 @@ import {
   CATEGORIES,
   CATEGORY_LABELS,
   type Category,
+  categoryTone,
   createRequestBodySchema,
   URGENCIES,
   URGENCY_LABELS,
   type Urgency,
+  urgencyTone,
 } from '@building-desk/shared';
 import NetInfo from '@react-native-community/netinfo';
 import * as Crypto from 'expo-crypto';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { Stack, useRouter } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
-import { Button, styles } from '../../components/ui';
+import { Camera, Send, X } from 'lucide-react-native';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, Pressable, ScrollView, View } from 'react-native';
+import Animated, {
+  FadeIn,
+  FadeOut,
+  LinearTransition,
+  useAnimatedKeyboard,
+  useAnimatedStyle,
+} from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { categoryIcon } from '../../components/icons';
+import { Button, FormError, PressableScale, T, TextField } from '../../components/ui';
 import { ApiError } from '../../lib/api';
 import { reportSkippedPhotos, useOutbox } from '../../lib/offline';
 import { type OutboxPhoto, PhotosNotSent } from '../../lib/outbox';
@@ -36,7 +38,7 @@ import {
   pickPhotos,
 } from '../../lib/photos';
 import { useCreateRequest } from '../../lib/queries';
-import { colors, urgencyColor } from '../../lib/theme';
+import { useTheme } from '../../lib/theme';
 
 type Field = 'title' | 'description' | 'category' | 'urgency' | 'location';
 
@@ -47,43 +49,122 @@ const URGENCY_HINTS: Record<Urgency, string> = {
   emergency: 'Water, gas, power or safety risk now',
 };
 
-function Chip({
-  label,
+/** A big tappable tile for one kind of problem. */
+function CategoryTile({
+  category,
   selected,
   onPress,
 }: {
-  label: string;
+  category: Category;
   selected: boolean;
   onPress: () => void;
 }) {
+  const theme = useTheme();
+  const { c } = theme;
+  const t = theme.tone(categoryTone[category]);
+  const Icon = categoryIcon[category];
   return (
-    <Pressable
+    <PressableScale
       onPress={onPress}
+      haptic
       accessibilityRole="radio"
+      accessibilityLabel={CATEGORY_LABELS[category]}
       accessibilityState={{ selected }}
       style={{
-        paddingHorizontal: 14,
-        paddingVertical: 9,
-        borderRadius: 999,
-        borderWidth: 1,
-        borderColor: selected ? colors.teal : colors.line,
-        backgroundColor: selected ? colors.tealSoft : colors.panel,
+        flex: 1,
+        minHeight: 92,
+        borderRadius: 20,
+        borderWidth: 1.5,
+        borderColor: selected ? c.brand : c.line,
+        backgroundColor: selected ? c.brandSoft : c.panel,
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: 8,
+        gap: 8,
       }}
     >
-      <Text
+      <View
         style={{
-          fontSize: 15,
-          color: selected ? '#0A5254' : colors.ink,
-          fontWeight: selected ? '600' : '400',
+          width: 38,
+          height: 38,
+          borderRadius: 12,
+          alignItems: 'center',
+          justifyContent: 'center',
+          backgroundColor: selected ? c.brand : t.soft,
         }}
       >
-        {label}
-      </Text>
-    </Pressable>
+        <Icon size={20} color={selected ? c.brandInk : t.text} />
+      </View>
+      <T
+        v="caption"
+        color={selected ? c.brandText : 'ink'}
+        style={{ textAlign: 'center' }}
+        numberOfLines={2}
+      >
+        {CATEGORY_LABELS[category]}
+      </T>
+    </PressableScale>
+  );
+}
+
+function UrgencyChip({
+  urgency,
+  selected,
+  onPress,
+}: {
+  urgency: Urgency;
+  selected: boolean;
+  onPress: () => void;
+}) {
+  const theme = useTheme();
+  const t = theme.tone(urgencyTone[urgency]);
+  return (
+    <PressableScale
+      onPress={onPress}
+      haptic
+      accessibilityRole="radio"
+      accessibilityLabel={`${URGENCY_LABELS[urgency]}: ${URGENCY_HINTS[urgency]}`}
+      accessibilityState={{ selected }}
+      style={{
+        flex: 1,
+        paddingVertical: 12,
+        borderRadius: 14,
+        borderWidth: 1.5,
+        borderColor: selected ? t.solid : theme.c.line,
+        backgroundColor: selected ? t.soft : theme.c.panel,
+        alignItems: 'center',
+        gap: 6,
+      }}
+    >
+      <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: t.solid }} />
+      <T v="label" color={selected ? t.text : 'ink'} numberOfLines={1} adjustsFontSizeToFit>
+        {URGENCY_LABELS[urgency]}
+      </T>
+    </PressableScale>
+  );
+}
+
+function Group({ title, error, children }: { title: string; error?: string; children: ReactNode }) {
+  const theme = useTheme();
+  return (
+    <View style={{ gap: 10 }}>
+      <T v="heading" accessibilityRole="header">
+        {title}
+      </T>
+      {children}
+      {error ? (
+        <T v="small" color={theme.tone('alarm').text}>
+          {error}
+        </T>
+      ) : null}
+    </View>
   );
 }
 
 export default function NewRequestScreen() {
+  const theme = useTheme();
+  const { c } = theme;
+  const insets = useSafeAreaInsets();
   const router = useRouter();
   const outbox = useOutbox();
   const create = useCreateRequest((report) => {
@@ -259,129 +340,118 @@ export default function NewRequestScreen() {
       ? create.error.message
       : null;
 
+  const busy = create.isPending || checking || preparing;
+  // The sheet reaches the bottom of the screen, so lifting it by the keyboard's height keeps the
+  // Send button just above the keyboard, moving with it.
+  const keyboard = useAnimatedKeyboard();
+  const keyboardSpace = useAnimatedStyle(() => ({
+    paddingBottom: Math.max(0, keyboard.height.value - insets.bottom),
+  }));
+  // Three tiles a row; the last row is padded so every tile keeps the same width.
+  const rows: (Category | null)[][] = [];
+  for (let i = 0; i < CATEGORIES.length; i += 3) {
+    const row: (Category | null)[] = CATEGORIES.slice(i, i + 3);
+    while (row.length < 3) row.push(null);
+    rows.push(row);
+  }
+
   return (
-    <KeyboardAvoidingView
-      style={{ flex: 1 }}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-    >
+    <Animated.View style={[{ flex: 1, backgroundColor: c.paper }, keyboardSpace]}>
       {/* No swiping the sheet away mid-send: the tenant would not know whether it went. */}
       <Stack.Screen options={{ gestureEnabled: !create.isPending && !checking }} />
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={{ padding: 20, gap: 22, paddingBottom: 48 }}
+        contentContainerStyle={{ padding: 20, gap: 28, paddingBottom: 32 }}
         keyboardShouldPersistTaps="handled"
       >
-        <View>
-          <Text style={styles.label}>What is the problem?</Text>
-          <TextInput
-            style={[styles.input, errors.title && { borderColor: colors.alarm }]}
+        <Group title="What needs fixing?" error={errors.category}>
+          <View style={{ gap: 8 }} accessibilityRole="radiogroup">
+            {rows.map((row) => (
+              <View key={row.join()} style={{ flexDirection: 'row', gap: 8 }}>
+                {row.map((cat, i) =>
+                  cat ? (
+                    <CategoryTile
+                      key={cat}
+                      category={cat}
+                      selected={category === cat}
+                      onPress={() => {
+                        setCategory(cat);
+                        setErrors((e) => ({ ...e, category: undefined }));
+                      }}
+                    />
+                  ) : (
+                    // biome-ignore lint/suspicious/noArrayIndexKey: empty spacer cells
+                    <View key={i} style={{ flex: 1 }} />
+                  ),
+                )}
+              </View>
+            ))}
+          </View>
+        </Group>
+
+        <Group title="How urgent is it?">
+          <View style={{ flexDirection: 'row', gap: 8 }} accessibilityRole="radiogroup">
+            {URGENCIES.map((u) => (
+              <UrgencyChip
+                key={u}
+                urgency={u}
+                selected={urgency === u}
+                onPress={() => setUrgency(u)}
+              />
+            ))}
+          </View>
+          <Animated.View key={urgency} entering={FadeIn} exiting={FadeOut}>
+            <T v="small" color={urgency === 'emergency' ? theme.tone('alarm').text : 'muted'}>
+              {URGENCY_HINTS[urgency]}
+              {urgency === 'emergency'
+                ? '. If anyone is in danger, call the emergency services first.'
+                : ''}
+            </T>
+          </Animated.View>
+        </Group>
+
+        <Group title="Tell us about it">
+          <TextField
+            label="Short title"
             value={title}
             onChangeText={setTitle}
             placeholder="e.g. Kitchen tap is leaking"
-            placeholderTextColor="#98A1AE"
             maxLength={120}
-            accessibilityLabel="What is the problem?"
+            error={errors.title}
           />
-          {errors.title ? <Text style={styles.fieldError}>{errors.title}</Text> : null}
-        </View>
-
-        <View>
-          <Text style={styles.label}>Details</Text>
-          <TextInput
-            style={[
-              styles.input,
-              { minHeight: 120, textAlignVertical: 'top' },
-              errors.description && { borderColor: colors.alarm },
-            ]}
+          <TextField
+            label="Details"
             value={description}
             onChangeText={setDescription}
             multiline
             maxLength={2000}
             placeholder="When did it start? How bad is it? Anything the technician should know?"
-            placeholderTextColor="#98A1AE"
-            accessibilityLabel="Details"
+            error={errors.description}
           />
-          {errors.description ? <Text style={styles.fieldError}>{errors.description}</Text> : null}
-        </View>
-
-        <View>
-          <Text style={styles.label}>Type</Text>
-          <View
-            style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}
-            accessibilityRole="radiogroup"
-          >
-            {CATEGORIES.map((c) => (
-              <Chip
-                key={c}
-                label={CATEGORY_LABELS[c]}
-                selected={category === c}
-                onPress={() => setCategory(c)}
-              />
-            ))}
-          </View>
-          {errors.category ? <Text style={styles.fieldError}>{errors.category}</Text> : null}
-        </View>
-
-        <View>
-          <Text style={styles.label}>How urgent?</Text>
-          <View style={{ gap: 8 }} accessibilityRole="radiogroup">
-            {URGENCIES.map((u) => (
-              <Pressable
-                key={u}
-                onPress={() => setUrgency(u)}
-                accessibilityRole="radio"
-                accessibilityState={{ selected: urgency === u }}
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: 12,
-                  padding: 14,
-                  borderRadius: 12,
-                  borderWidth: 1,
-                  borderColor: urgency === u ? colors.teal : colors.line,
-                  backgroundColor: urgency === u ? colors.tealSoft : colors.panel,
-                }}
-              >
-                <View
-                  style={{
-                    width: 10,
-                    height: 10,
-                    borderRadius: 5,
-                    backgroundColor: urgencyColor[u],
-                  }}
-                />
-                <Text style={{ fontSize: 16, fontWeight: '600', color: colors.ink, width: 92 }}>
-                  {URGENCY_LABELS[u]}
-                </Text>
-                <Text style={{ fontSize: 14, color: colors.muted, flex: 1 }}>
-                  {URGENCY_HINTS[u]}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-        </View>
-
-        <View>
-          <Text style={styles.label}>Where in your home? (optional)</Text>
-          <TextInput
-            style={styles.input}
+          <TextField
+            label="Where in your home? (optional)"
             value={location}
             onChangeText={setLocation}
             maxLength={120}
             placeholder="e.g. Kitchen, under the sink"
-            placeholderTextColor="#98A1AE"
-            accessibilityLabel="Where in your home?"
           />
-        </View>
+        </Group>
 
-        <View>
-          <Text style={styles.label}>Photos (optional)</Text>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+        <Group title={`Photos (${photos.length} of ${photoLimit})`}>
+          <Animated.View
+            layout={LinearTransition.springify()}
+            style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}
+          >
             {photos.map((p, i) => (
-              <View key={p.uri}>
+              <Animated.View
+                key={p.uri}
+                entering={FadeIn}
+                exiting={FadeOut}
+                layout={LinearTransition}
+              >
                 <Image
                   source={{ uri: p.uri }}
-                  style={{ width: 76, height: 76, borderRadius: 10, backgroundColor: colors.line }}
+                  style={{ width: 84, height: 84, borderRadius: 18, backgroundColor: c.sunken }}
                   contentFit="cover"
                   accessibilityLabel={`Photo ${i + 1}`}
                 />
@@ -394,64 +464,77 @@ export default function NewRequestScreen() {
                     position: 'absolute',
                     top: -6,
                     right: -6,
-                    width: 24,
-                    height: 24,
-                    borderRadius: 12,
-                    backgroundColor: colors.ink,
+                    width: 26,
+                    height: 26,
+                    borderRadius: 13,
+                    backgroundColor: c.ink,
+                    borderWidth: 2,
+                    borderColor: c.paper,
                     alignItems: 'center',
                     justifyContent: 'center',
                   }}
                 >
-                  <Text style={{ color: '#fff', fontSize: 14, fontWeight: '700', lineHeight: 16 }}>
-                    ×
-                  </Text>
+                  <X size={14} color={c.paper} strokeWidth={3} />
                 </Pressable>
-              </View>
+              </Animated.View>
             ))}
             {photos.length < photoLimit ? (
-              <Pressable
+              <PressableScale
                 onPress={chooseSource}
                 disabled={preparing}
                 accessibilityRole="button"
                 accessibilityLabel="Add a photo"
                 style={{
-                  width: 76,
-                  height: 76,
-                  borderRadius: 10,
-                  borderWidth: 1,
+                  width: 84,
+                  height: 84,
+                  borderRadius: 18,
+                  borderWidth: 1.5,
                   borderStyle: 'dashed',
-                  borderColor: colors.teal,
+                  borderColor: c.brand,
                   alignItems: 'center',
                   justifyContent: 'center',
-                  backgroundColor: colors.panel,
+                  gap: 4,
+                  backgroundColor: c.brandSoft,
                 }}
               >
                 {preparing ? (
-                  <ActivityIndicator color={colors.teal} />
+                  <ActivityIndicator color={c.brand} />
                 ) : (
-                  <Text style={{ color: colors.teal, fontSize: 14, fontWeight: '600' }}>
-                    + Photo
-                  </Text>
+                  <>
+                    <Camera size={22} color={c.brandText} />
+                    <T v="caption" color={c.brandText}>
+                      Add
+                    </T>
+                  </>
                 )}
-              </Pressable>
+              </PressableScale>
             ) : null}
-          </View>
-          <Text style={{ marginTop: 6, fontSize: 13, color: colors.muted }}>
-            Up to {photoLimit}. Location and camera details are removed before anyone sees them.
-          </Text>
-        </View>
+          </Animated.View>
+          <T v="small" color="muted">
+            A photo helps the technician bring the right parts. Location and camera details are
+            removed before anyone sees it.
+          </T>
+        </Group>
 
-        {submitError ? (
-          <Text style={styles.formError} accessibilityRole="alert">
-            {submitError}
-          </Text>
-        ) : null}
+        {submitError ? <FormError>{submitError}</FormError> : null}
+      </ScrollView>
+      <View
+        style={{
+          paddingHorizontal: 20,
+          paddingTop: 12,
+          paddingBottom: Math.max(insets.bottom, 12),
+          borderTopWidth: 1,
+          borderTopColor: c.line,
+          backgroundColor: c.paper,
+        }}
+      >
         <Button
           title={create.isPending ? 'Sending…' : 'Send report'}
-          busy={create.isPending || checking || preparing}
+          icon={Send}
+          busy={busy}
           onPress={submit}
         />
-      </ScrollView>
-    </KeyboardAvoidingView>
+      </View>
+    </Animated.View>
   );
 }
