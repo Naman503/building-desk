@@ -44,6 +44,11 @@ const ACTION_LABELS: Partial<Record<RequestStatus, string>> = {
   cancelled: 'Cancel request',
 };
 
+/** The move that takes the work forward comes first, as the main button; pausing and cancelling last. */
+const PRIORITY: RequestStatus[] = ['in_progress', 'resolved', 'closed', 'on_hold', 'cancelled'];
+const byPriority = (a: RequestStatus, b: RequestStatus) =>
+  PRIORITY.indexOf(a) - PRIORITY.indexOf(b);
+
 export function RequestDetailPage() {
   const { id = '' } = useParams();
   const request = useRequest(id);
@@ -373,7 +378,7 @@ function StatusPanel({ request: r }: { request: RequestDetail }) {
         className={`${inputClass} h-auto py-2`}
       />
       <div className="mt-3 flex flex-col gap-2">
-        {r.allowedTransitions.map((to, i) => (
+        {[...r.allowedTransitions].sort(byPriority).map((to, i) => (
           <Button
             key={to}
             variant={to === 'cancelled' ? 'danger' : i === 0 ? 'primary' : 'secondary'}

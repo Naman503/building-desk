@@ -1,20 +1,26 @@
+import * as RadixDialog from '@radix-ui/react-dialog';
 import {
   ClipboardList,
   KanbanSquare,
+  LayoutDashboard,
   LogOut,
+  Menu,
   Monitor,
   Moon,
   Search,
   Sun,
   Users,
+  X,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { NavLink, Outlet } from 'react-router';
+import { NavLink, Outlet, useLocation } from 'react-router';
 import { useAuth, useUser } from '../lib/auth';
 import { useLiveUpdates } from '../lib/live';
+import { useShortcuts } from '../lib/shortcuts';
 import { type ThemeChoice, useTheme } from '../lib/theme';
 import { CommandPalette } from './CommandPalette';
 import { LogoMark } from './Logo';
+import { ShortcutsDialog } from './ShortcutsDialog';
 import { Kbd } from './ui';
 
 const navClass = ({ isActive }: { isActive: boolean }) =>
@@ -33,68 +39,138 @@ const THEMES: { value: ThemeChoice; label: string; icon: typeof Sun }[] = [
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 
 export function Layout() {
-  const user = useUser();
-  const { logout } = useAuth();
   const live = useLiveUpdates();
-  const { choice, setChoice } = useTheme();
   const [palette, setPalette] = useState(false);
+  const [help, setHelp] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const location = useLocation();
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key.toLowerCase() === 'k' && (e.metaKey || e.ctrlKey)) {
-        e.preventDefault();
-        setPalette((open) => !open);
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  useShortcuts({ openPalette: () => setPalette(true), openHelp: () => setHelp(true) });
+  // Close the phone menu after moving to another page.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs on navigation on purpose
+  useEffect(() => setMenu(false), [location.pathname]);
 
   return (
     <div className="min-h-screen md:grid md:grid-cols-[15.5rem_1fr]">
-      <aside className="relative flex flex-col overflow-hidden bg-rail px-3 py-4 text-white md:sticky md:border-r md:border-white/5 md:top-0 md:h-screen md:py-5">
+      {/* Phones and small tablets: a top bar with search and a menu. */}
+      <header className="sticky top-0 z-30 flex items-center gap-2 bg-rail px-3 py-2.5 text-white md:hidden">
+        <LogoMark className="size-7" />
+        <span className="flex-1 font-display text-base font-bold tracking-tight">
+          Building Desk
+        </span>
+        <button
+          type="button"
+          onClick={() => setPalette(true)}
+          className="rounded-lg p-2 text-white/75 hover:bg-white/10 hover:text-white"
+          aria-label="Search"
+        >
+          <Search className="size-5" aria-hidden />
+        </button>
+        <RadixDialog.Root open={menu} onOpenChange={setMenu}>
+          <RadixDialog.Trigger
+            className="rounded-lg p-2 text-white/75 hover:bg-white/10 hover:text-white"
+            aria-label="Menu"
+          >
+            <Menu className="size-5" aria-hidden />
+          </RadixDialog.Trigger>
+          <RadixDialog.Portal>
+            <RadixDialog.Overlay className="fixed inset-0 z-40 bg-scrim backdrop-blur-[2px]" />
+            <RadixDialog.Content className="fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col bg-rail px-3 py-4 text-white shadow-lift data-[state=open]:animate-[slide-in_220ms_var(--ease-spring)]">
+              <RadixDialog.Title className="sr-only">Menu</RadixDialog.Title>
+              <RadixDialog.Description className="sr-only">
+                Pages, theme and your account
+              </RadixDialog.Description>
+              <RadixDialog.Close
+                className="absolute right-3 top-3 rounded-lg p-2 text-white/70 hover:bg-white/10"
+                aria-label="Close menu"
+              >
+                <X className="size-4" aria-hidden />
+              </RadixDialog.Close>
+              <SidebarContent live={live} onSearch={() => setPalette(true)} />
+            </RadixDialog.Content>
+          </RadixDialog.Portal>
+        </RadixDialog.Root>
+      </header>
+
+      <aside className="relative hidden overflow-hidden bg-rail px-3 py-5 text-white md:sticky md:top-0 md:flex md:h-screen md:flex-col md:border-r md:border-white/5">
         <div
           aria-hidden
           className="pointer-events-none absolute -left-24 -top-24 size-72 rounded-full bg-brand/25 blur-3xl"
         />
-        <div className="relative flex items-center gap-2.5 px-2">
-          <LogoMark className="size-8" />
-          <span className="font-display text-[17px] font-bold tracking-tight">Building Desk</span>
-        </div>
+        <SidebarContent
+          live={live}
+          onSearch={() => setPalette(true)}
+          onHelp={() => setHelp(true)}
+        />
+      </aside>
 
-        <button
-          type="button"
-          onClick={() => setPalette(true)}
-          className="relative mt-6 flex h-9 items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-3 text-sm text-white/60 hover:border-white/20 hover:text-white"
-        >
-          <Search className="size-4" aria-hidden />
-          <span className="flex-1 text-left">Search</span>
-          <span className="hidden gap-0.5 opacity-80 md:flex" aria-hidden>
-            <Kbd>{isMac ? '⌘' : 'Ctrl'}</Kbd>
-            <Kbd>K</Kbd>
-          </span>
-        </button>
+      <main className="min-w-0 px-4 py-6 md:px-10 md:py-8">
+        <Outlet />
+      </main>
+      <CommandPalette open={palette} onOpenChange={setPalette} />
+      <ShortcutsDialog open={help} onOpenChange={setHelp} />
+    </div>
+  );
+}
 
-        <nav className="relative mt-4 flex gap-1 md:flex-col" aria-label="Main">
-          <NavLink to="/requests" className={navClass}>
-            <ClipboardList className="size-4" aria-hidden />
-            Requests
+function SidebarContent({
+  live,
+  onSearch,
+  onHelp,
+}: {
+  live: ReturnType<typeof useLiveUpdates>;
+  onSearch: () => void;
+  onHelp?: () => void;
+}) {
+  const user = useUser();
+  const { logout } = useAuth();
+  const { choice, setChoice } = useTheme();
+
+  return (
+    <>
+      <div className="relative flex items-center gap-2.5 px-2">
+        <LogoMark className="size-8" />
+        <span className="font-display text-[17px] font-bold tracking-tight">Building Desk</span>
+      </div>
+
+      <button
+        type="button"
+        onClick={onSearch}
+        className="relative mt-6 flex h-9 items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-3 text-sm text-white/60 hover:border-white/20 hover:text-white"
+      >
+        <Search className="size-4" aria-hidden />
+        <span className="flex-1 text-left">Search</span>
+        <span className="hidden gap-0.5 opacity-80 md:flex" aria-hidden>
+          <Kbd>{isMac ? '⌘' : 'Ctrl'}</Kbd>
+          <Kbd>K</Kbd>
+        </span>
+      </button>
+
+      <nav className="relative mt-4 flex flex-col gap-1" aria-label="Main">
+        <NavLink to="/" end className={navClass}>
+          <LayoutDashboard className="size-4" aria-hidden />
+          Home
+        </NavLink>
+        <NavLink to="/requests" className={navClass}>
+          <ClipboardList className="size-4" aria-hidden />
+          Requests
+        </NavLink>
+        <NavLink to="/board" className={navClass}>
+          <KanbanSquare className="size-4" aria-hidden />
+          Board
+        </NavLink>
+        {user.role === 'manager' && (
+          <NavLink to="/tenants" className={navClass}>
+            <Users className="size-4" aria-hidden />
+            Tenants
           </NavLink>
-          <NavLink to="/board" className={navClass}>
-            <KanbanSquare className="size-4" aria-hidden />
-            Board
-          </NavLink>
-          {user.role === 'manager' && (
-            <NavLink to="/tenants" className={navClass}>
-              <Users className="size-4" aria-hidden />
-              Tenants
-            </NavLink>
-          )}
-        </nav>
+        )}
+      </nav>
 
-        <div className="relative mt-auto hidden space-y-4 md:block">
+      <div className="relative mt-auto space-y-4">
+        <div className="flex items-center justify-between px-2">
           <p
-            className="flex items-center gap-2 px-2 text-xs text-white/60"
+            className="flex items-center gap-2 text-xs text-white/60"
             role="status"
             title={
               live === 'live'
@@ -112,58 +188,63 @@ export function Layout() {
             </span>
             {live === 'live' ? 'Live' : live === 'connecting' ? 'Connecting…' : 'Reconnecting…'}
           </p>
-
-          <fieldset className="flex rounded-lg bg-white/5 p-0.5">
-            <legend className="sr-only">Theme</legend>
-            {THEMES.map((t) => (
-              <label
-                key={t.value}
-                title={t.label}
-                className={`flex h-7 flex-1 cursor-pointer items-center justify-center rounded-md transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-brand ${
-                  choice === t.value ? 'bg-white/15 text-white' : 'text-white/50 hover:text-white'
-                }`}
-              >
-                <input
-                  type="radio"
-                  name="theme"
-                  value={t.value}
-                  checked={choice === t.value}
-                  onChange={() => setChoice(t.value)}
-                  className="sr-only"
-                />
-                <t.icon className="size-3.5" aria-hidden />
-                <span className="sr-only">{t.label}</span>
-              </label>
-            ))}
-          </fieldset>
-
-          <div className="flex items-center gap-3 border-t border-white/10 px-2 pt-4">
-            <span className="grid size-8 shrink-0 place-items-center rounded-full bg-brand/30 text-xs font-semibold">
-              {initials(user.name)}
-            </span>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium">{user.name}</p>
-              <p className="text-xs text-white/55">
-                {user.role === 'manager' ? 'Building manager' : 'Technician'}
-              </p>
-            </div>
+          {onHelp && (
             <button
               type="button"
-              onClick={logout}
-              className="rounded-lg p-2 text-white/60 hover:bg-white/10 hover:text-white"
-              aria-label="Sign out"
-              title="Sign out"
+              onClick={onHelp}
+              className="flex items-center gap-1.5 rounded-md px-1.5 py-0.5 text-xs text-white/50 hover:bg-white/10 hover:text-white"
             >
-              <LogOut className="size-4" aria-hidden />
+              Shortcuts <Kbd>?</Kbd>
             </button>
-          </div>
+          )}
         </div>
-      </aside>
-      <main className="min-w-0 px-4 py-6 md:px-10 md:py-8">
-        <Outlet />
-      </main>
-      <CommandPalette open={palette} onOpenChange={setPalette} />
-    </div>
+
+        <fieldset className="flex rounded-lg bg-white/5 p-0.5">
+          <legend className="sr-only">Theme</legend>
+          {THEMES.map((t) => (
+            <label
+              key={t.value}
+              title={t.label}
+              className={`flex h-7 flex-1 cursor-pointer items-center justify-center rounded-md transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-brand ${
+                choice === t.value ? 'bg-white/15 text-white' : 'text-white/50 hover:text-white'
+              }`}
+            >
+              <input
+                type="radio"
+                name="theme"
+                value={t.value}
+                checked={choice === t.value}
+                onChange={() => setChoice(t.value)}
+                className="sr-only"
+              />
+              <t.icon className="size-3.5" aria-hidden />
+              <span className="sr-only">{t.label}</span>
+            </label>
+          ))}
+        </fieldset>
+
+        <div className="flex items-center gap-3 border-t border-white/10 px-2 pt-4">
+          <span className="grid size-8 shrink-0 place-items-center rounded-full bg-brand/30 text-xs font-semibold">
+            {initials(user.name)}
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-medium">{user.name}</p>
+            <p className="text-xs text-white/55">
+              {user.role === 'manager' ? 'Building manager' : 'Technician'}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={logout}
+            className="rounded-lg p-2 text-white/60 hover:bg-white/10 hover:text-white"
+            aria-label="Sign out"
+            title="Sign out"
+          >
+            <LogOut className="size-4" aria-hidden />
+          </button>
+        </div>
+      </div>
+    </>
   );
 }
 
