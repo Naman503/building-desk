@@ -9,6 +9,8 @@ describe.each(Object.entries(palettes))('%s theme contrast (WCAG AA)', (_name, p
     for (const surface of [p.paper, p.panel, p.raise]) {
       expect(contrast(p.ink, surface)).toBeGreaterThanOrEqual(7);
       expect(contrast(p.muted, surface)).toBeGreaterThanOrEqual(4.5);
+      // Faint is still used for real text (times, "Unassigned", placeholders), so it must pass too.
+      expect(contrast(p.faint, surface)).toBeGreaterThanOrEqual(4.5);
     }
   });
 
