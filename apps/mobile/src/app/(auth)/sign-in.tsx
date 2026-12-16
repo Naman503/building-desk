@@ -37,60 +37,58 @@ export default function SignInScreen() {
   }
 
   return (
-    <>
-      <ScrollView
-        keyboardShouldPersistTaps="handled"
-        automaticallyAdjustKeyboardInsets
-        contentContainerStyle={{ paddingBottom: 32 }}
-      >
-        <BrandHero height={Math.max(300, height * 0.42)}>
-          <T v="display" color="#FFFFFF" accessibilityRole="header">
-            Building Desk
-          </T>
-          <T
-            color="rgba(255,255,255,0.78)"
-            style={{ marginTop: 6, textAlign: 'center', paddingHorizontal: 40 }}
-          >
-            Report a problem at home and follow it until it is fixed.
-          </T>
-        </BrandHero>
-        <Animated.View
-          entering={FadeInDown.duration(420).springify()}
-          style={{ padding: 24, gap: 18 }}
+    <ScrollView
+      keyboardShouldPersistTaps="handled"
+      automaticallyAdjustKeyboardInsets
+      contentContainerStyle={{ paddingBottom: 32 }}
+    >
+      <BrandHero height={Math.max(300, height * 0.42)}>
+        <T v="display" color="#FFFFFF" accessibilityRole="header">
+          Building Desk
+        </T>
+        <T
+          color="rgba(255,255,255,0.78)"
+          style={{ marginTop: 6, textAlign: 'center', paddingHorizontal: 40 }}
         >
-          <TextField
-            label="Email"
-            value={email}
-            onChangeText={setEmail}
-            autoCapitalize="none"
-            autoComplete="email"
-            keyboardType="email-address"
-            textContentType="username"
-            returnKeyType="next"
-            placeholder="you@example.com"
+          Report a problem at home and follow it until it is fixed.
+        </T>
+      </BrandHero>
+      <Animated.View
+        entering={FadeInDown.duration(420).springify()}
+        style={{ padding: 24, gap: 18 }}
+      >
+        <TextField
+          label="Email"
+          value={email}
+          onChangeText={setEmail}
+          autoCapitalize="none"
+          autoComplete="email"
+          keyboardType="email-address"
+          textContentType="username"
+          returnKeyType="next"
+          placeholder="you@example.com"
+        />
+        <TextField
+          label="Password"
+          value={password}
+          onChangeText={setPassword}
+          secureTextEntry
+          autoComplete="current-password"
+          textContentType="password"
+          returnKeyType="go"
+          onSubmitEditing={submit}
+        />
+        {error ? <FormError>{error}</FormError> : null}
+        <View style={{ gap: 10, marginTop: 4 }}>
+          <Button title="Sign in" busy={busy} onPress={submit} />
+          <Button
+            title="I have an invite code"
+            variant="secondary"
+            icon={Ticket}
+            onPress={() => router.push('/invite')}
           />
-          <TextField
-            label="Password"
-            value={password}
-            onChangeText={setPassword}
-            secureTextEntry
-            autoComplete="current-password"
-            textContentType="password"
-            returnKeyType="go"
-            onSubmitEditing={submit}
-          />
-          {error ? <FormError>{error}</FormError> : null}
-          <View style={{ gap: 10, marginTop: 4 }}>
-            <Button title="Sign in" busy={busy} onPress={submit} />
-            <Button
-              title="I have an invite code"
-              variant="secondary"
-              icon={Ticket}
-              onPress={() => router.push('/invite')}
-            />
-          </View>
-        </Animated.View>
-      </ScrollView>
-    </>
+        </View>
+      </Animated.View>
+    </ScrollView>
   );
 }

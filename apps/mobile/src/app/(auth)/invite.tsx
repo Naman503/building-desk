@@ -63,42 +63,40 @@ export default function InviteScreen() {
   );
 
   return (
-    <>
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={{ padding: 24, gap: 18 }}
-        keyboardShouldPersistTaps="handled"
-        automaticallyAdjustKeyboardInsets
-      >
-        <View style={{ flexDirection: 'row', gap: 14, alignItems: 'center' }}>
-          <IconTile icon={Ticket} tone="glow" size={52} />
-          <T color="muted" style={{ flex: 1 }}>
-            Your building manager gave you an 8-character code. Use it with the email they have on
-            file, then choose a password.
-          </T>
-        </View>
-        {field('code', 'Invite code', {
-          autoCapitalize: 'characters',
-          autoCorrect: false,
-          maxLength: 8,
-          placeholder: 'ABCD2345',
-          style: { fontFamily: font.mono, fontSize: 20, letterSpacing: 4 },
-        })}
-        {field('email', 'Email', {
-          autoCapitalize: 'none',
-          keyboardType: 'email-address',
-          autoComplete: 'email',
-          textContentType: 'username',
-        })}
-        {field('password', 'New password', {
-          secureTextEntry: true,
-          autoComplete: 'new-password',
-          textContentType: 'newPassword',
-          hint: 'At least 10 characters, with a number or symbol.',
-        })}
-        {formError ? <FormError>{formError}</FormError> : null}
-        <Button title="Join and sign in" busy={busy} onPress={submit} />
-      </ScrollView>
-    </>
+    <ScrollView
+      contentInsetAdjustmentBehavior="automatic"
+      contentContainerStyle={{ padding: 24, gap: 18 }}
+      keyboardShouldPersistTaps="handled"
+      automaticallyAdjustKeyboardInsets
+    >
+      <View style={{ flexDirection: 'row', gap: 14, alignItems: 'center' }}>
+        <IconTile icon={Ticket} tone="glow" size={52} />
+        <T color="muted" style={{ flex: 1 }}>
+          Your building manager gave you an 8-character code. Use it with the email they have on
+          file, then choose a password.
+        </T>
+      </View>
+      {field('code', 'Invite code', {
+        autoCapitalize: 'characters',
+        autoCorrect: false,
+        maxLength: 8,
+        placeholder: 'ABCD2345',
+        style: { fontFamily: font.mono, fontSize: 20, letterSpacing: 4 },
+      })}
+      {field('email', 'Email', {
+        autoCapitalize: 'none',
+        keyboardType: 'email-address',
+        autoComplete: 'email',
+        textContentType: 'username',
+      })}
+      {field('password', 'New password', {
+        secureTextEntry: true,
+        autoComplete: 'new-password',
+        textContentType: 'newPassword',
+        hint: 'At least 10 characters, with a number or symbol.',
+      })}
+      {formError ? <FormError>{formError}</FormError> : null}
+      <Button title="Join and sign in" busy={busy} onPress={submit} />
+    </ScrollView>
   );
 }

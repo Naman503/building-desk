@@ -6,12 +6,7 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": [
-      "**",
-      "!**/drizzle/meta",
-      "!**/routeTree.gen.ts",
-      "!**/*.gen.ts"
-    ]
+    "includes": ["**", "!**/drizzle/meta", "!**/routeTree.gen.ts", "!**/*.gen.ts"]
   },
   "formatter": {
     "enabled": true,
@@ -40,25 +35,12 @@
         "noConsole": {
           "level": "error",
           "options": {
-            "allow": [
-              "warn",
-              "error"
-            ]
+            "allow": ["warn", "error"]
           }
         }
       },
       "style": {
         "noNonNullAssertion": "warn"
-      },
-      "correctness": {
-        "noReactNativeRawText": {
-          "level": "error",
-          "options": {
-            "skip": [
-              "T"
-            ]
-          }
-        }
       }
     }
   },
@@ -66,5 +48,22 @@
     "parser": {
       "tailwindDirectives": true
     }
-  }
+  },
+  "overrides": [
+    {
+      "includes": ["apps/mobile/**"],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "noReactNativeRawText": {
+              "level": "error",
+              "options": {
+                "skip": ["T"]
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
 }

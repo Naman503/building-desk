@@ -69,7 +69,7 @@ const ON_BRAND = {
 };
 
 const svg = (size, body, viewBox = '0 0 48 48') =>
-  `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="${viewBox}">${body}</svg>\n`;
+  `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="${viewBox}" role="img" aria-label="Building Desk"><title>Building Desk</title>${body}</svg>\n`;
 
 const brandBackground = `<defs><radialGradient id="bg" cx="0.3" cy="0.1" r="1.1"><stop offset="0" stop-color="#4A68FF"/><stop offset="0.55" stop-color="#1F3BD6"/><stop offset="1" stop-color="#0E1C80"/></radialGradient></defs><rect width="48" height="48" fill="url(#bg)"/>`;
 
@@ -96,7 +96,10 @@ const pngs = [
   [
     'apps/mobile/assets/android-icon-monochrome.png',
     1024,
-    centred({ ...ON_BRAND, top: '#fff', left: '#fff', right: '#fff', window: '#000', lit: '#000' }, 0.46),
+    centred(
+      { ...ON_BRAND, top: '#fff', left: '#fff', right: '#fff', window: '#000', lit: '#000' },
+      0.46,
+    ),
   ],
   // Splash: the mark alone; the background colour comes from app.json.
   ['apps/mobile/assets/splash-icon.png', 512, centred(ON_BRAND, 0.9)],
@@ -110,6 +113,8 @@ for (const [path, content] of Object.entries(files)) {
 }
 for (const [path, size, body] of pngs) {
   mkdirSync(dirname(join(root, path)), { recursive: true });
-  await sharp(Buffer.from(svg(size, body))).png().toFile(join(root, path));
+  await sharp(Buffer.from(svg(size, body)))
+    .png()
+    .toFile(join(root, path));
 }
-console.log(`Wrote ${Object.keys(files).length} SVGs and ${pngs.length} PNGs.`);
+process.stdout.write(`Wrote ${Object.keys(files).length} SVGs and ${pngs.length} PNGs.\n`);

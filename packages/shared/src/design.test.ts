@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { REQUEST_STATUSES } from './enums';
 import { contrast, palettes, type Tone, toneColors, trackerState } from './design';
+import { REQUEST_STATUSES } from './enums';
 
 const TONES: Tone[] = ['neutral', 'brand', 'glow', 'ok', 'hold', 'alarm'];
 
