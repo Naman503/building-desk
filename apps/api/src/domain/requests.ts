@@ -65,6 +65,7 @@ const summaryColumns = {
   location: requests.location,
   createdAt: requests.createdAt,
   updatedAt: requests.updatedAt,
+  resolvedAt: requests.resolvedAt,
   buildingId: buildings.id,
   buildingName: buildings.name,
   unitId: units.id,
@@ -103,6 +104,7 @@ export function toSummary(r: SummaryRow): RequestSummary {
     location: r.location,
     createdAt: r.createdAt.toISOString(),
     updatedAt: r.updatedAt.toISOString(),
+    resolvedAt: r.resolvedAt?.toISOString() ?? null,
     building: { id: r.buildingId, name: r.buildingName },
     unit: { id: r.unitId, label: r.unitLabel },
     tenant: { id: r.tenantId, name: r.tenantName },
@@ -135,7 +137,11 @@ export async function listRequests(db: Db, user: AuthUser, query: ListRequestsQu
 
   if (query.status === 'active') conditions.push(inArray(requests.status, [...ACTIVE_STATUSES]));
   else if (query.status) conditions.push(eq(requests.status, query.status));
-  if (query.urgency) conditions.push(eq(requests.urgency, query.urgency));
+  if (query.urgency === 'urgent') {
+    conditions.push(inArray(requests.urgency, ['high', 'emergency']));
+  } else if (query.urgency) {
+    conditions.push(eq(requests.urgency, query.urgency));
+  }
   if (query.category) conditions.push(eq(requests.category, query.category));
   if (query.assigneeId === 'unassigned') conditions.push(isNull(requests.assigneeId));
   else if (query.assigneeId) conditions.push(eq(requests.assigneeId, query.assigneeId));
@@ -242,7 +248,6 @@ export async function getRequestDetail(db: Db, user: AuthUser, id: string): Prom
   return {
     ...summary,
     description: extra.description,
-    resolvedAt: extra.resolvedAt?.toISOString() ?? null,
     tenant: {
       ...summary.tenant,
       ...(isManager ? { email: extra.tenantEmail, phone: extra.tenantPhone } : {}),

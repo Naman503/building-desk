@@ -74,7 +74,10 @@ export const listRequestsQuerySchema = z.object({
     .union([z.enum(REQUEST_STATUSES), z.literal('active')])
     .optional()
     .describe('A status, or "active" for every status still being worked on'),
-  urgency: z.enum(URGENCIES).optional(),
+  urgency: z
+    .union([z.enum(URGENCIES), z.literal('urgent')])
+    .optional()
+    .describe('An urgency, or "urgent" for high and emergency together'),
   category: z.enum(CATEGORIES).optional(),
   assigneeId: z.union([z.uuid(), z.literal('unassigned')]).optional(),
   q: z.string().trim().max(100).optional(),
@@ -82,6 +85,23 @@ export const listRequestsQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(25),
 });
 export type ListRequestsQuery = z.infer<typeof listRequestsQuerySchema>;
+
+/** An IANA time zone name the runtime knows, such as "Asia/Kolkata". */
+export const timeZoneSchema = z
+  .string()
+  .max(64)
+  .refine((tz) => {
+    try {
+      new Intl.DateTimeFormat('en', { timeZone: tz });
+      return true;
+    } catch {
+      return false;
+    }
+  }, 'Unknown time zone');
+
+export const dashboardQuerySchema = z.object({
+  tz: timeZoneSchema.default('UTC').describe('Time zone for the daily trend, e.g. Asia/Kolkata'),
+});
 
 export const transitionBodySchema = z.object({
   to: z.enum(REQUEST_STATUSES),

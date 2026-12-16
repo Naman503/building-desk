@@ -1,5 +1,5 @@
 import { ACTIVE_STATUSES, CATEGORIES, type Dashboard, formatRef } from '@building-desk/shared';
-import { and, asc, count, desc, eq, inArray, isNull, lt, type SQL, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, isNull, lt, or, type SQL, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { Db } from '../db/client';
 import { requestEvents, maintenanceRequests as requests, users } from '../db/schema';
@@ -15,7 +15,7 @@ const ACTIVITY_SIZE = 15;
  * What a staff member should look at first, scoped exactly like the request list:
  * a manager sees their buildings, a technician only the work assigned to them.
  */
-export async function getDashboard(db: Db, user: AuthUser): Promise<Dashboard> {
+export async function getDashboard(db: Db, user: AuthUser, timeZone = 'UTC'): Promise<Dashboard> {
   const scope = visibleTo(user);
   const active = inArray(requests.status, [...ACTIVE_STATUSES]);
   const urgencyRank = sql`case ${requests.urgency} when 'emergency' then 0 else 1 end`;
@@ -31,32 +31,35 @@ export async function getDashboard(db: Db, user: AuthUser): Promise<Dashboard> {
     return { items: rows.map(toSummary), total: total?.n ?? 0 };
   };
 
-  const [urgent, unassigned, stale, resolved, trend, byCategory, activity] = await Promise.all([
-    queue(and(active, inArray(requests.urgency, ['high', 'emergency'])) as SQL, [
-      asc(urgencyRank),
-      asc(requests.createdAt),
-    ]),
-    queue(and(eq(requests.status, 'open'), isNull(requests.assigneeId)) as SQL, [
-      asc(requests.createdAt),
-    ]),
-    queue(
-      and(
-        inArray(requests.status, ['assigned', 'in_progress', 'on_hold']),
-        lt(requests.updatedAt, sql`now() - make_interval(days => ${STALE_AFTER_DAYS})`),
-      ) as SQL,
-      [asc(requests.updatedAt)],
-    ),
-    queue(eq(requests.status, 'resolved'), [asc(requests.resolvedAt)]),
-    getTrend(db, scope),
-    db
-      .select({ category: requests.category, n: count() })
-      .from(requests)
-      .where(and(scope, active))
-      .groupBy(requests.category),
-    getActivity(db, scope),
-  ]);
+  const isUrgent = and(active, inArray(requests.urgency, ['high', 'emergency'])) as SQL;
+  const isUnassigned = and(eq(requests.status, 'open'), isNull(requests.assigneeId)) as SQL;
+  const isStale = and(
+    inArray(requests.status, ['assigned', 'in_progress', 'on_hold']),
+    lt(requests.updatedAt, sql`now() - make_interval(days => ${STALE_AFTER_DAYS})`),
+  ) as SQL;
+
+  const [urgent, unassigned, stale, resolved, attention, trend, byCategory, activity] =
+    await Promise.all([
+      queue(isUrgent, [asc(urgencyRank), asc(requests.createdAt)]),
+      queue(isUnassigned, [asc(requests.createdAt)]),
+      queue(isStale, [asc(requests.updatedAt)]),
+      queue(eq(requests.status, 'resolved'), [asc(requests.resolvedAt)]),
+      // The queues overlap (an urgent request can also be unassigned), so count each request once.
+      db
+        .select({ n: count() })
+        .from(requests)
+        .where(and(scope, or(isUrgent, isUnassigned, isStale))),
+      getTrend(db, scope, timeZone),
+      db
+        .select({ category: requests.category, n: count() })
+        .from(requests)
+        .where(and(scope, active))
+        .groupBy(requests.category),
+      getActivity(db, scope),
+    ]);
 
   return {
+    needsAttention: attention[0]?.n ?? 0,
     queues: { urgent, unassigned, stale, resolved },
     trend,
     activeByCategory: {
@@ -70,36 +73,36 @@ export async function getDashboard(db: Db, user: AuthUser): Promise<Dashboard> {
   };
 }
 
-/** Requests reported and fixed per day, with empty days filled in. */
-async function getTrend(db: Db, scope: SQL) {
+/** Requests reported and fixed per day in the caller's time zone, with empty days filled in. */
+async function getTrend(db: Db, scope: SQL, timeZone: string) {
+  // Grouped by position: the zone is a bound parameter, so Postgres would not see the select
+  // and group-by expressions as the same.
   const day = (col: typeof requests.createdAt | typeof requests.resolvedAt) =>
-    sql<string>`(${col} at time zone 'UTC')::date`;
-  const since = sql`(now() at time zone 'UTC')::date - ${TREND_DAYS - 1}::int`;
+    sql<string>`(${col} at time zone ${timeZone})::date`;
+  const since = sql`(now() at time zone ${timeZone})::date - ${TREND_DAYS - 1}::int`;
   const [created, fixed] = await Promise.all([
     db
       .select({ date: day(requests.createdAt), n: count() })
       .from(requests)
       .where(and(scope, sql`${day(requests.createdAt)} >= ${since}`))
-      .groupBy(day(requests.createdAt)),
+      .groupBy(sql`1`),
     db
       .select({ date: day(requests.resolvedAt), n: count() })
       .from(requests)
       .where(and(scope, sql`${day(requests.resolvedAt)} >= ${since}`))
-      .groupBy(day(requests.resolvedAt)),
+      .groupBy(sql`1`),
   ]);
   const toMap = (rows: { date: string; n: number }[]) =>
     new Map(rows.map((r) => [String(r.date).slice(0, 10), r.n]));
   const c = toMap(created);
   const f = toMap(fixed);
-  const today = new Date();
+  // Today's date where the caller is, e.g. "2026-12-17" in Asia/Kolkata while UTC is still the 16th.
+  const [y, m, dd] = new Intl.DateTimeFormat('en-CA', { timeZone })
+    .format(new Date())
+    .split('-')
+    .map(Number) as [number, number, number];
   return Array.from({ length: TREND_DAYS }, (_, i) => {
-    const d = new Date(
-      Date.UTC(
-        today.getUTCFullYear(),
-        today.getUTCMonth(),
-        today.getUTCDate() - (TREND_DAYS - 1 - i),
-      ),
-    );
+    const d = new Date(Date.UTC(y, m - 1, dd - (TREND_DAYS - 1 - i)));
     const date = d.toISOString().slice(0, 10);
     return { date, created: c.get(date) ?? 0, resolved: f.get(date) ?? 0 };
   });

@@ -326,6 +326,12 @@ describe('listing', () => {
     ]);
     expect((await get('status=active')).json.items).toHaveLength(3);
     expect((await get('urgency=high')).json.items).toHaveLength(1);
+    // "urgent" is high and emergency together, the dashboard's urgent queue.
+    expect((await get('urgency=urgent')).json.items.map((r: { ref: string }) => r.ref)).toEqual([
+      'BD-1003',
+    ]);
+    const fixed = (await get('status=resolved')).json.items[0];
+    expect(fixed).toMatchObject({ ref: 'BD-1002', resolvedAt: expect.any(String) });
     expect((await get('assigneeId=unassigned')).json.items).toHaveLength(1);
     expect((await get('q=radiator')).json.items[0].ref).toBe('BD-1003');
     expect((await get('q=bd-1004')).json.items[0].ref).toBe('BD-1004');

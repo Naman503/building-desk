@@ -24,6 +24,13 @@ export const TRANSITIONS: readonly Transition[] = [
 /** How long after resolution a tenant may reopen a request. */
 export const REOPEN_WINDOW_DAYS = 7;
 
+/** Whether a tenant may still reopen a request fixed at `resolvedAt`. */
+export function withinReopenWindow(resolvedAt: string | Date | null, now = new Date()): boolean {
+  if (!resolvedAt) return false;
+  const fixed = typeof resolvedAt === 'string' ? new Date(resolvedAt) : resolvedAt;
+  return now.getTime() - fixed.getTime() <= REOPEN_WINDOW_DAYS * 86_400_000;
+}
+
 export function allowedTransitions(from: RequestStatus, role: Role): RequestStatus[] {
   return TRANSITIONS.filter((t) => t.from === from && t.roles.includes(role)).map((t) => t.to);
 }

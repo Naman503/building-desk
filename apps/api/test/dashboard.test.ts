@@ -17,6 +17,15 @@ describe('GET /v1/dashboard', () => {
     expect(refs(queues.urgent.items)).toEqual(['BD-1003']);
     expect(queues.unassigned).toMatchObject({ total: 1, items: [{ ref: 'BD-1003' }] });
     expect(queues.resolved).toMatchObject({ total: 1, items: [{ ref: 'BD-1002' }] });
+    // BD-1003 is both urgent and unassigned: each request counts once.
+    const distinct = new Set(
+      [queues.urgent, queues.unassigned, queues.stale].flatMap((q) => refs(q.items)),
+    );
+    expect(distinct.has('BD-1003')).toBe(true);
+    expect(res.json.needsAttention).toBe(distinct.size);
+    expect(res.json.needsAttention).toBeLessThan(
+      queues.urgent.total + queues.unassigned.total + queues.stale.total,
+    );
 
     expect(trend).toHaveLength(14);
     expect(trend.at(-1).date).toBe(new Date().toISOString().slice(0, 10));
@@ -68,6 +77,36 @@ describe('GET /v1/dashboard', () => {
     expect(res.json.queues.urgent.total).toBe(0);
     const seen = new Set(res.json.activity.map((a: { request: Item }) => a.request.ref));
     expect([...seen].sort()).toEqual(['BD-1001', 'BD-1004']);
+  });
+
+  it('counts days in the time zone the caller asks for', async () => {
+    const ids = await requestIds(ctx.db);
+    // 20:00 UTC yesterday is already today in Asia/Kolkata (UTC+5:30).
+    await ctx.db.execute(
+      sql`update maintenance_requests set created_at = date_trunc('day', now() at time zone 'UTC') at time zone 'UTC' - interval '4 hours' where id = ${ids[1003]}`,
+    );
+    const maya = await loginAs(ctx.app, 'maya');
+    const created = async (tz: string) => {
+      const res = await api(ctx.app).get(
+        `/v1/dashboard?tz=${encodeURIComponent(tz)}`,
+        maya.accessToken,
+      );
+      expect(res.status).toBe(200);
+      return res.json.trend.map((d: { created: number }) => d.created);
+    };
+    const utc = await created('UTC');
+    const india = await created('Asia/Kolkata');
+    // Yesterday's bar in UTC, today's bar in India; the totals agree.
+    expect(india).not.toEqual(utc);
+    expect(utc.reduce((a: number, b: number) => a + b, 0)).toBe(
+      india.reduce((a: number, b: number) => a + b, 0),
+    );
+  });
+
+  it('rejects a time zone it does not know', async () => {
+    const maya = await loginAs(ctx.app, 'maya');
+    const res = await api(ctx.app).get('/v1/dashboard?tz=Mars%2FOlympus', maya.accessToken);
+    expect(res.status).toBe(400);
   });
 
   it('scopes another building to its own manager', async () => {

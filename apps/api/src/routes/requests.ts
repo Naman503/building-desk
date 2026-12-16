@@ -2,6 +2,7 @@ import {
   assignBodySchema,
   commentBodySchema,
   createRequestBodySchema,
+  dashboardQuerySchema,
   dashboardSchema,
   listRequestsQuerySchema,
   requestDetailSchema,
@@ -182,9 +183,10 @@ const dashboardRoute = createRoute({
   summary: 'What needs attention, recent trend and activity, scoped to the caller',
   ...secured,
   middleware: [requireAuth, requireRole('manager', 'technician')],
+  request: { query: dashboardQuerySchema },
   responses: {
     200: { description: 'Dashboard', content: { 'application/json': { schema: dashboardSchema } } },
-    ...problemResponses(401, 403),
+    ...problemResponses(400, 401, 403),
   },
 });
 
@@ -259,7 +261,7 @@ export function requestRoutes() {
     c.json(await listTechnicians(c.get('deps').db, c.get('user')), 200),
   );
   app.openapi(dashboardRoute, async (c) =>
-    c.json(await getDashboard(c.get('deps').db, c.get('user')), 200),
+    c.json(await getDashboard(c.get('deps').db, c.get('user'), c.req.valid('query').tz), 200),
   );
   app.openapi(statsRoute, async (c) =>
     c.json(await getStats(c.get('deps').db, c.get('user')), 200),

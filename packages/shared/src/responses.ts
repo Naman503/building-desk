@@ -15,6 +15,8 @@ export const requestSummarySchema = z
     location: z.string().nullable(),
     createdAt: z.iso.datetime(),
     updatedAt: z.iso.datetime(),
+    /** When the team marked it fixed; null until then. */
+    resolvedAt: z.iso.datetime().nullable(),
     building: z.object({ id: z.uuid(), name: z.string() }),
     unit: z.object({ id: z.uuid(), label: z.string() }),
     tenant: person,
@@ -60,7 +62,6 @@ export type Attachment = z.infer<typeof attachmentSchema>;
 export const requestDetailSchema = requestSummarySchema
   .extend({
     description: z.string(),
-    resolvedAt: z.iso.datetime().nullable(),
     /** Contact details are only included for managers. */
     tenant: person.extend({
       email: z.string().optional(),
@@ -164,6 +165,8 @@ export type ActivityItem = z.infer<typeof activityItemSchema>;
 
 export const dashboardSchema = z
   .object({
+    /** How many distinct requests are in the urgent, unassigned and stale queues together. */
+    needsAttention: z.number().int(),
     queues: z.object({
       /** Active and high or emergency urgency, most urgent and oldest first. */
       urgent: queueSchema,
@@ -174,7 +177,7 @@ export const dashboardSchema = z
       /** Fixed, waiting for the tenant to confirm. */
       resolved: queueSchema,
     }),
-    /** The last 14 days (UTC), oldest first. */
+    /** The last 14 days in the caller's time zone, oldest first. */
     trend: z.array(
       z.object({ date: z.iso.date(), created: z.number().int(), resolved: z.number().int() }),
     ),

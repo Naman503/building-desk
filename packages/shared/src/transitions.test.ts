@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { REQUEST_STATUSES } from './enums';
-import { allowedTransitions, canTransition, TRANSITIONS } from './transitions';
+import { allowedTransitions, canTransition, TRANSITIONS, withinReopenWindow } from './transitions';
 
 describe('request lifecycle', () => {
   it('lets a tenant cancel only while the request is open', () => {
@@ -35,5 +35,17 @@ describe('request lifecycle', () => {
       expect(seen.has(key)).toBe(false);
       seen.add(key);
     }
+  });
+});
+
+describe('withinReopenWindow', () => {
+  const now = new Date('2026-12-16T12:00:00Z');
+  it('is open for seven days after the fix', () => {
+    expect(withinReopenWindow('2026-12-10T12:00:00Z', now)).toBe(true);
+    expect(withinReopenWindow('2026-12-09T12:00:00Z', now)).toBe(true);
+    expect(withinReopenWindow('2026-12-09T11:59:00Z', now)).toBe(false);
+  });
+  it('is closed for a request that was never fixed', () => {
+    expect(withinReopenWindow(null, now)).toBe(false);
   });
 });
