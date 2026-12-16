@@ -1,5 +1,6 @@
 import { PHOTO_LIMITS, requestDetailSchema } from '@building-desk/shared';
 import { createRoute, OpenAPIHono } from '@hono/zod-openapi';
+import type { MiddlewareHandler } from 'hono';
 import { z } from 'zod';
 import { requireAuth } from '../auth/middleware';
 import { addPhoto, getPhoto } from '../domain/photos';
@@ -10,45 +11,49 @@ import type { AppEnv } from '../types';
 
 const secured = { security: [{ bearerAuth: [] }], middleware: [requireAuth] };
 
-const uploadRoute = createRoute({
-  method: 'post',
-  path: '/requests/{id}/attachments',
-  tags: ['Photos'],
-  summary: 'Add a photo to a request',
-  description:
-    `JPEG, PNG or WebP, at most ${PHOTO_LIMITS.maxBytes / 1024 / 1024} MB, ${PHOTO_LIMITS.maxPerRequest} per request. The type is detected from the bytes; the stored copy is re-encoded as JPEG with all metadata (including GPS) removed. ` +
-    'With an `Idempotency-Key`, a retry returns the photo stored the first time with 200 and `Idempotent-Replayed: true`.',
-  ...secured,
-  request: {
-    params: z.object({ id: z.uuid() }),
-    headers: z.object({
-      'idempotency-key': z.uuid().optional().describe('Client-generated UUID, one per photo'),
-    }),
-    body: {
-      required: true,
-      content: {
-        'multipart/form-data': {
-          schema: z.object({
-            file: z
-              .instanceof(File, { message: 'Attach the photo as the "file" field' })
-              .meta({ type: 'string', format: 'binary', description: 'The photo' }),
-          }),
+// Photos are the most expensive thing to accept: decoding and re-encoding take real CPU.
+// The limit runs as route middleware, so a refused upload is never read or parsed.
+const uploadRoute = (limitUploads: MiddlewareHandler) =>
+  createRoute({
+    method: 'post',
+    path: '/requests/{id}/attachments',
+    tags: ['Photos'],
+    summary: 'Add a photo to a request',
+    description:
+      `JPEG, PNG or WebP, at most ${PHOTO_LIMITS.maxBytes / 1024 / 1024} MB, ${PHOTO_LIMITS.maxPerRequest} per request. The type is detected from the bytes; the stored copy is re-encoded as JPEG with all metadata (including GPS) removed. ` +
+      'With an `Idempotency-Key`, a retry returns the photo stored the first time with 200 and `Idempotent-Replayed: true`.',
+    security: secured.security,
+    middleware: [requireAuth, limitUploads] as const,
+    request: {
+      params: z.object({ id: z.uuid() }),
+      headers: z.object({
+        'idempotency-key': z.uuid().optional().describe('Client-generated UUID, one per photo'),
+      }),
+      body: {
+        required: true,
+        content: {
+          'multipart/form-data': {
+            schema: z.object({
+              file: z
+                .instanceof(File, { message: 'Attach the photo as the "file" field' })
+                .meta({ type: 'string', format: 'binary', description: 'The photo' }),
+            }),
+          },
         },
       },
     },
-  },
-  responses: {
-    200: {
-      description: 'Replayed: this photo was already stored with this key',
-      content: { 'application/json': { schema: requestDetailSchema } },
+    responses: {
+      200: {
+        description: 'Replayed: this photo was already stored with this key',
+        content: { 'application/json': { schema: requestDetailSchema } },
+      },
+      201: {
+        description: 'The request, now with the photo',
+        content: { 'application/json': { schema: requestDetailSchema } },
+      },
+      ...problemResponses(400, 401, 404, 409, 413, 415, 422, 429),
     },
-    201: {
-      description: 'The request, now with the photo',
-      content: { 'application/json': { schema: requestDetailSchema } },
-    },
-    ...problemResponses(400, 401, 404, 409, 413, 415, 422, 429),
-  },
-});
+  });
 
 const getRoute = createRoute({
   method: 'get',
@@ -65,18 +70,16 @@ const getRoute = createRoute({
       description: 'The JPEG image',
       content: { 'image/jpeg': { schema: z.string().meta({ format: 'binary' }) } },
     },
-    ...problemResponses(401, 404),
+    ...problemResponses(400, 401, 404),
   },
 });
 
 export function photoRoutes() {
   const app = new OpenAPIHono<AppEnv>();
-  // Photos are the most expensive thing to accept: decoding and re-encoding take real CPU.
   const uploads = new RateLimiter(20, 60_000);
   const limitUploads = rateLimit(uploads, (c) => `user:${c.get('user')?.id ?? 'anon'}`);
 
-  app.openapi(uploadRoute, async (c) => {
-    await limitUploads(c, async () => {});
+  app.openapi(uploadRoute(limitUploads), async (c) => {
     const { db, photos } = c.get('deps');
     const user = c.get('user');
     const { id } = c.req.valid('param');
@@ -107,8 +110,9 @@ export function photoRoutes() {
       'Content-Type': 'image/jpeg',
       'Content-Length': String(object.size),
       'Content-Disposition': 'inline',
-      // A photo never changes once stored; only this signed-in user's browser may keep it.
-      'Cache-Control': 'private, max-age=86400, immutable',
+      // Never kept on disk: access can be taken away, and staff PCs are shared. The apps keep
+      // the bytes in memory themselves.
+      'Cache-Control': 'private, no-store',
     });
   });
 

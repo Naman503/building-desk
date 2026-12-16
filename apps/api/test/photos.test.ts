@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { PHOTO_LIMITS } from '@building-desk/shared';
 import sharp from 'sharp';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DemoUserKey } from '../src/db/seed-data';
+import { MAX_INPUT_PIXELS } from '../src/lib/images';
 import { api, loginAs, requestIds, setupTestApp } from './helpers';
 
 const ctx = setupTestApp();
@@ -82,7 +83,7 @@ describe('adding photos', () => {
     const served = await fetchPhoto(ids[1001], photo.id, await token('ana'));
     expect(served.status).toBe(200);
     expect(served.headers.get('content-type')).toBe('image/jpeg');
-    expect(served.headers.get('cache-control')).toContain('private');
+    expect(served.headers.get('cache-control')).toBe('private, no-store');
     const meta = await sharp(new Uint8Array(await served.arrayBuffer())).metadata();
     expect(meta.exif).toBeUndefined();
     expect(meta.orientation).toBeUndefined();
@@ -131,6 +132,65 @@ describe('adding photos', () => {
     const res = await upload(ids[1001], await token('ana'), huge);
     expect(res.status).toBe(413);
     expect(res.json.code).toBe('photo_too_large');
+  });
+
+  it('refuses a body over the upload limit before reading it as a photo', async () => {
+    const res = await upload(
+      ids[1001],
+      await token('ana'),
+      new Uint8Array(PHOTO_LIMITS.maxBytes + 128 * 1024),
+    );
+    expect(res.status).toBe(413);
+    expect(res.json.code).toBe('photo_too_large');
+  });
+
+  it('refuses images with too many pixels without decoding them', async () => {
+    // A plain colour compresses to almost nothing, but would decode to hundreds of MB.
+    const side = Math.ceil(Math.sqrt(MAX_INPUT_PIXELS)) + 100;
+    const bomb = await sharp({
+      create: { width: side, height: side, channels: 3, background: '#fff' },
+    })
+      .png({ compressionLevel: 9 })
+      .toBuffer();
+    expect(bomb.byteLength).toBeLessThan(PHOTO_LIMITS.maxBytes);
+    const res = await upload(
+      ids[1001],
+      await token('ana'),
+      new Uint8Array(bomb),
+      'p.png',
+      'image/png',
+    );
+    expect(res.status).toBe(413);
+    expect(res.json.code).toBe('photo_too_large');
+    expect(ctx.photos.objects.size).toBe(0);
+  });
+
+  it('removes what it stored when storage fails halfway', async () => {
+    const put = ctx.photos.put.bind(ctx.photos);
+    const spy = vi
+      .spyOn(ctx.photos, 'put')
+      .mockImplementationOnce(put)
+      .mockRejectedValueOnce(new Error('storage down'));
+    const res = await upload(ids[1001], await token('ana'), await phonePhoto());
+    spy.mockRestore();
+    expect(res.status).toBe(500);
+    expect(ctx.photos.objects.size).toBe(0);
+    const detail = await api(ctx.app).get(`/v1/requests/${ids[1001]}`, await token('ana'));
+    expect(detail.json.attachments).toHaveLength(0);
+  });
+
+  it('limits uploads per user before reading the body', async () => {
+    const ana = await token('ana');
+    const send = () =>
+      ctx.app.request(`/v1/requests/${ids[1001]}/attachments`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${ana}` },
+        body: new FormData(),
+      });
+    for (let i = 0; i < 20; i++) expect((await send()).status).toBe(400);
+    const limited = await send();
+    expect(limited.status).toBe(429);
+    expect(limited.headers.get('retry-after')).toBeTruthy();
   });
 
   it('refuses an upload with no file', async () => {
@@ -203,6 +263,28 @@ describe('retried uploads', () => {
     const ids_ = new Set(results.map((r) => r.json.attachments[0].id));
     expect(ids_.size).toBe(1);
     expect(ctx.photos.objects.size).toBe(2);
+  });
+
+  it('replays the last photo allowed when its retry races the first attempt', async () => {
+    for (let i = 0; i < PHOTO_LIMITS.maxPerRequest - 1; i++) {
+      expect((await withKey(ids[1001], randomUUID())).status).toBe(201);
+    }
+    const key = randomUUID();
+    const results = await Promise.all([withKey(ids[1001], key), withKey(ids[1001], key)]);
+    expect(results.map((r) => r.status).sort()).toEqual([200, 201]);
+    expect(results[0].json.attachments.at(-1).id).toBe(results[1].json.attachments.at(-1).id);
+    expect(ctx.photos.objects.size).toBe(PHOTO_LIMITS.maxPerRequest * 2);
+  });
+
+  it('replays a photo even after its request was closed', async () => {
+    const key = randomUUID();
+    const ben = await token('ben');
+    const first = await upload(ids[1003], ben, await phonePhoto(), 'p.jpg', 'image/jpeg', key);
+    expect(first.status).toBe(201);
+    await api(ctx.app).post(`/v1/requests/${ids[1003]}/transitions`, { to: 'cancelled' }, ben);
+    const retry = await upload(ids[1003], ben, await phonePhoto(), 'p.jpg', 'image/jpeg', key);
+    expect(retry.status).toBe(200);
+    expect(retry.replayed).toBe(true);
   });
 
   it('refuses a key already used for a photo on another request', async () => {

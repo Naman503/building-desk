@@ -41,7 +41,7 @@ class LostRace extends Error {}
  * never go past the limit. If the row cannot be written, the stored objects are removed again.
  *
  * With an idempotency key, a retried upload returns the photo stored the first time, even
- * when that photo was the last one allowed. Keys are scoped to the uploader, like report keys.
+ * when that photo was the last one allowed or the retry raced the first attempt. Keys are scoped to the uploader, like report keys.
  */
 export async function addPhoto(
   db: Db,
@@ -71,10 +71,9 @@ export async function addPhoto(
   const id = randomUUID();
   const storageKey = `photos/${id}.jpg`;
   const thumbnailKey = `photos/${id}-thumb.jpg`;
-  await store.put(storageKey, photo.full.bytes, 'image/jpeg');
-  await store.put(thumbnailKey, photo.thumb.bytes, 'image/jpeg');
-
   try {
+    await store.put(storageKey, photo.full.bytes, 'image/jpeg');
+    await store.put(thumbnailKey, photo.thumb.bytes, 'image/jpeg');
     await db.transaction(async (tx) => {
       const [locked] = await tx
         .select({ status: requests.status })
@@ -117,8 +116,11 @@ export async function addPhoto(
       await tx.update(requests).set({ updatedAt: new Date() }).where(eq(requests.id, requestId));
     });
   } catch (err) {
+    // Deleting an object that was never written is harmless.
     await Promise.allSettled([store.delete(storageKey), store.delete(thumbnailKey)]);
-    if (err instanceof LostRace && idempotencyKey) {
+    // A same-key upload may have committed while this one waited for the lock: then this is a
+    // retry, and it gets that photo back instead of "too many photos" or "request closed".
+    if (idempotencyKey && (err instanceof LostRace || err instanceof HttpError)) {
       const earlier = await findByKey(db, user, requestId, idempotencyKey);
       if (earlier) return earlier;
     }
