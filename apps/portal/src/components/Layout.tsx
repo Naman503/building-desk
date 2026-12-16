@@ -12,8 +12,8 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import { NavLink, Outlet, useLocation } from 'react-router';
+import { useState } from 'react';
+import { NavLink, Outlet } from 'react-router';
 import { useAuth, useUser } from '../lib/auth';
 import { useLiveUpdates } from '../lib/live';
 import { useShortcuts } from '../lib/shortcuts';
@@ -43,12 +43,13 @@ export function Layout() {
   const [palette, setPalette] = useState(false);
   const [help, setHelp] = useState(false);
   const [menu, setMenu] = useState(false);
-  const location = useLocation();
+  const user = useUser();
 
-  useShortcuts({ openPalette: () => setPalette(true), openHelp: () => setHelp(true) });
-  // Close the phone menu after moving to another page.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: runs on navigation on purpose
-  useEffect(() => setMenu(false), [location.pathname]);
+  useShortcuts({
+    openPalette: () => setPalette(true),
+    openHelp: () => setHelp(true),
+    isManager: user.role === 'manager',
+  });
 
   return (
     <div className="min-h-screen md:grid md:grid-cols-[15.5rem_1fr]">
@@ -86,7 +87,14 @@ export function Layout() {
               >
                 <X className="size-4" aria-hidden />
               </RadixDialog.Close>
-              <SidebarContent live={live} onSearch={() => setPalette(true)} />
+              <SidebarContent
+                live={live}
+                onNavigate={() => setMenu(false)}
+                onSearch={() => {
+                  setMenu(false);
+                  setPalette(true);
+                }}
+              />
             </RadixDialog.Content>
           </RadixDialog.Portal>
         </RadixDialog.Root>
@@ -117,10 +125,13 @@ function SidebarContent({
   live,
   onSearch,
   onHelp,
+  onNavigate,
 }: {
   live: ReturnType<typeof useLiveUpdates>;
   onSearch: () => void;
   onHelp?: () => void;
+  /** Called when a page link is followed, even to the page already open (closes the phone menu). */
+  onNavigate?: () => void;
 }) {
   const user = useUser();
   const { logout } = useAuth();
@@ -147,20 +158,20 @@ function SidebarContent({
       </button>
 
       <nav className="relative mt-4 flex flex-col gap-1" aria-label="Main">
-        <NavLink to="/" end className={navClass}>
+        <NavLink to="/" end className={navClass} onClick={onNavigate}>
           <LayoutDashboard className="size-4" aria-hidden />
           Home
         </NavLink>
-        <NavLink to="/requests" className={navClass}>
+        <NavLink to="/requests" className={navClass} onClick={onNavigate}>
           <ClipboardList className="size-4" aria-hidden />
           Requests
         </NavLink>
-        <NavLink to="/board" className={navClass}>
+        <NavLink to="/board" className={navClass} onClick={onNavigate}>
           <KanbanSquare className="size-4" aria-hidden />
           Board
         </NavLink>
         {user.role === 'manager' && (
-          <NavLink to="/tenants" className={navClass}>
+          <NavLink to="/tenants" className={navClass} onClick={onNavigate}>
             <Users className="size-4" aria-hidden />
             Tenants
           </NavLink>

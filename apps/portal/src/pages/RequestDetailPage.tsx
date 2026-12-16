@@ -20,6 +20,7 @@ import { Link, useParams } from 'react-router';
 import { StatusBadge, UrgencyLabel } from '../components/badges';
 import { Dialog } from '../components/Dialog';
 import { Button, ErrorState, inputClass } from '../components/ui';
+import { actionLabel, orderActions } from '../lib/actions';
 import { ApiError } from '../lib/api';
 import { formatDateTime, timeAgo } from '../lib/format';
 import {
@@ -34,20 +35,6 @@ import {
   useTransition,
   useTriage,
 } from '../lib/queries';
-
-/** What each move is called on its button, in the words staff use. */
-const ACTION_LABELS: Partial<Record<RequestStatus, string>> = {
-  in_progress: 'Start work',
-  on_hold: 'Put on hold',
-  resolved: 'Mark resolved',
-  closed: 'Close',
-  cancelled: 'Cancel request',
-};
-
-/** The move that takes the work forward comes first, as the main button; pausing and cancelling last. */
-const PRIORITY: RequestStatus[] = ['in_progress', 'resolved', 'closed', 'on_hold', 'cancelled'];
-const byPriority = (a: RequestStatus, b: RequestStatus) =>
-  PRIORITY.indexOf(a) - PRIORITY.indexOf(b);
 
 export function RequestDetailPage() {
   const { id = '' } = useParams();
@@ -378,7 +365,7 @@ function StatusPanel({ request: r }: { request: RequestDetail }) {
         className={`${inputClass} h-auto py-2`}
       />
       <div className="mt-3 flex flex-col gap-2">
-        {[...r.allowedTransitions].sort(byPriority).map((to, i) => (
+        {orderActions(r.status, r.allowedTransitions).map((to, i) => (
           <Button
             key={to}
             variant={to === 'cancelled' ? 'danger' : i === 0 ? 'primary' : 'secondary'}
@@ -386,7 +373,7 @@ function StatusPanel({ request: r }: { request: RequestDetail }) {
             disabled={transition.isPending}
             onClick={() => run(to)}
           >
-            {ACTION_LABELS[to] ?? STATUS_LABELS[to]}
+            {actionLabel(r.status, to)}
           </Button>
         ))}
       </div>

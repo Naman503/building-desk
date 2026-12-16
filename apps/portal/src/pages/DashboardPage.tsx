@@ -21,7 +21,7 @@ import {
   UserPlus,
   Wrench,
 } from 'lucide-react';
-import { useState } from 'react';
+import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { AssignDialog } from '../components/AssignDialog';
 import { StatusBadge, URGENCY_STRIP, UrgencyLabel } from '../components/badges';
@@ -39,7 +39,8 @@ const QUEUES: {
   label: string;
   empty: string;
   icon: typeof Siren;
-  seeAll: string;
+  /** The request list showing the same requests; none when the list cannot reproduce the queue. */
+  seeAll?: string;
   managerOnly?: boolean;
 }[] = [
   {
@@ -47,7 +48,7 @@ const QUEUES: {
     label: 'Urgent',
     empty: 'No urgent or emergency requests are open.',
     icon: Siren,
-    seeAll: '/requests?urgency=emergency',
+    seeAll: '/requests?status=active&urgency=urgent',
   },
   {
     key: 'unassigned',
@@ -62,7 +63,6 @@ const QUEUES: {
     label: 'No update in 2 days',
     empty: 'All active work has moved in the last two days.',
     icon: Clock,
-    seeAll: '/requests',
   },
   {
     key: 'resolved',
@@ -80,9 +80,7 @@ export function DashboardPage() {
   const d = dashboard.data;
   const firstName = user.name.split(' ')[0];
 
-  const needYou = d
-    ? d.queues.urgent.total + (isManager ? d.queues.unassigned.total : 0) + d.queues.stale.total
-    : null;
+  const needYou = d ? d.needsAttention : null;
 
   return (
     <div className="mx-auto max-w-6xl">
@@ -157,21 +155,50 @@ function greeting() {
 }
 
 function Attention({ dashboard: d, isManager }: { dashboard?: Dashboard; isManager: boolean }) {
-  const queues = QUEUES.filter((q) => isManager || !q.managerOnly);
+  const queues = useMemo(() => QUEUES.filter((q) => isManager || !q.managerOnly), [isManager]);
   const [picked, setPicked] = useState<QueueKey | null>(null);
   const [assigning, setAssigning] = useState<RequestSummary | null>(null);
   const move = useMoveRequest();
-  // Open on the first queue with something in it, until someone picks one.
-  const active =
-    picked ?? (d ? (queues.find((q) => d.queues[q.key].total > 0)?.key ?? 'urgent') : 'urgent');
+  const tabs = useRef<(HTMLButtonElement | null)[]>([]);
+  // Open once on the first queue with something in it; later refreshes never switch tabs.
+  useEffect(() => {
+    if (picked === null && d) {
+      setPicked(queues.find((q) => d.queues[q.key].total > 0)?.key ?? 'urgent');
+    }
+  }, [picked, d, queues]);
+  const active = picked ?? 'urgent';
   const current = queues.find((q) => q.key === active) ?? queues[0];
+
+  /** Arrow keys, Home and End move between tabs, as in the WAI-ARIA tabs pattern. */
+  const onTabKey = (e: KeyboardEvent, index: number) => {
+    const last = queues.length - 1;
+    const next =
+      e.key === 'ArrowRight'
+        ? index === last
+          ? 0
+          : index + 1
+        : e.key === 'ArrowLeft'
+          ? index === 0
+            ? last
+            : index - 1
+          : e.key === 'Home'
+            ? 0
+            : e.key === 'End'
+              ? last
+              : null;
+    if (next === null) return;
+    e.preventDefault();
+    const q = queues[next];
+    if (q) setPicked(q.key);
+    tabs.current[next]?.focus();
+  };
   const queue = d?.queues[active];
 
   return (
     <Card className="overflow-hidden">
       <div className="flex items-center justify-between gap-3 px-5 pt-4">
         <h2 className="font-display text-lg font-semibold">Needs attention</h2>
-        {current && (
+        {current?.seeAll && (
           <Link
             to={current.seeAll}
             className="inline-flex items-center gap-1 text-sm text-brand-text hover:underline"
@@ -185,16 +212,23 @@ function Attention({ dashboard: d, isManager }: { dashboard?: Dashboard; isManag
         aria-label="Queues"
         className="mt-3 flex gap-1 overflow-x-auto border-b border-line px-3"
       >
-        {queues.map((q) => {
+        {queues.map((q, index) => {
           const total = d?.queues[q.key].total;
           const selected = q.key === active;
           return (
             <button
               key={q.key}
+              ref={(el) => {
+                tabs.current[index] = el;
+              }}
               type="button"
               role="tab"
+              id={`queue-tab-${q.key}`}
+              aria-controls="queue-panel"
               aria-selected={selected}
+              tabIndex={selected ? 0 : -1}
               onClick={() => setPicked(q.key)}
+              onKeyDown={(e) => onTabKey(e, index)}
               className={`-mb-px flex shrink-0 items-center gap-2 border-b-2 px-2.5 pb-2.5 pt-1 text-sm ${
                 selected
                   ? 'border-brand font-medium text-ink'
@@ -218,7 +252,7 @@ function Attention({ dashboard: d, isManager }: { dashboard?: Dashboard; isManag
           );
         })}
       </div>
-      <div role="tabpanel" aria-label={current?.label}>
+      <div role="tabpanel" id="queue-panel" aria-labelledby={`queue-tab-${active}`}>
         {!queue ? (
           <div className="space-y-3 p-5">
             {[0, 1, 2].map((i) => (
@@ -273,11 +307,15 @@ function Attention({ dashboard: d, isManager }: { dashboard?: Dashboard; isManag
                 )}
               </li>
             ))}
-            {queue.total > queue.items.length && current && (
-              <li className="px-5 py-2.5 text-center text-sm">
-                <Link to={current.seeAll} className="text-brand-text hover:underline">
-                  {queue.total - queue.items.length} more
-                </Link>
+            {queue.total > queue.items.length && (
+              <li className="px-5 py-2.5 text-center text-sm text-muted">
+                {current?.seeAll ? (
+                  <Link to={current.seeAll} className="text-brand-text hover:underline">
+                    {queue.total - queue.items.length} more
+                  </Link>
+                ) : (
+                  `The ${queue.items.length} oldest of ${queue.total}`
+                )}
               </li>
             )}
           </ul>

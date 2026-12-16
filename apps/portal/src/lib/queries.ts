@@ -59,7 +59,14 @@ export const useStats = () =>
   useQuery({ queryKey: keys.stats, queryFn: () => api<Stats>('/stats') });
 
 export const useDashboard = () =>
-  useQuery({ queryKey: keys.dashboard, queryFn: () => api<Dashboard>('/dashboard') });
+  useQuery({
+    queryKey: keys.dashboard,
+    // Days in the trend follow the viewer's own clock, so "Today" matches the date on the page.
+    queryFn: () =>
+      api<Dashboard>(
+        `/dashboard?tz=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`,
+      ),
+  });
 
 export const useStaff = (enabled = true) =>
   useQuery({ queryKey: keys.staff, queryFn: () => api<StaffMember[]>('/staff'), enabled });

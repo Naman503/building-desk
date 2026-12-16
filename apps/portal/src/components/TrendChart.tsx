@@ -33,8 +33,8 @@ export function TrendChart({ days }: { days: Day[] }) {
   const [hover, setHover] = useState<number | null>(null);
   const [table, setTable] = useState(false);
   const max = Math.max(1, ...days.flatMap((d) => [d.created, d.resolved]));
-  // Round the top of the scale up to a tidy number so the gridline label reads well.
-  const top = max <= 4 ? max : Math.ceil(max / 5) * 5;
+  // An even top keeps the middle gridline on a whole number, so it always gets a label.
+  const top = Math.max(2, Math.ceil(max / 2) * 2);
   const plotW = W - PAD.left - PAD.right;
   const plotH = H - PAD.top - PAD.bottom;
   const base = PAD.top + plotH;
@@ -46,6 +46,8 @@ export function TrendChart({ days }: { days: Day[] }) {
     resolved: days.reduce((n, d) => n + d.resolved, 0),
   };
   const hovered = hover === null ? null : days[hover];
+  const slotPct = (slot / W) * 100;
+  const pct = (i: number) => ((PAD.left + slot * i + slot / 2) / W) * 100;
 
   return (
     <figure>
@@ -130,7 +132,7 @@ export function TrendChart({ days }: { days: Day[] }) {
                   textAnchor="end"
                   className="fill-faint text-[10px] tabular-nums"
                 >
-                  {Number.isInteger(v) ? v : ''}
+                  {v}
                 </text>
               </g>
             ))}
@@ -172,10 +174,13 @@ export function TrendChart({ days }: { days: Day[] }) {
           {hovered && hover !== null && (
             <div
               role="status"
-              className="pointer-events-none absolute top-0 z-10 w-44 -translate-x-1/2 rounded-xl border border-line bg-panel p-3 text-xs shadow-lift"
-              style={{
-                left: `clamp(5.5rem, ${((PAD.left + slot * hover + slot / 2) / W) * 100}%, calc(100% - 5.5rem))`,
-              }}
+              className="pointer-events-none absolute top-0 z-10 w-44 rounded-xl border border-line bg-panel p-3 text-xs shadow-lift"
+              // Beside the hovered day, on whichever side has room, so it never covers the bars.
+              style={
+                hover < days.length / 2
+                  ? { left: `calc(${pct(hover)}% + ${slotPct / 2}% + 6px)` }
+                  : { right: `calc(${100 - pct(hover)}% + ${slotPct / 2}% + 6px)` }
+              }
             >
               <p className="font-medium text-ink">{long.format(asDate(hovered.date))}</p>
               {SERIES.map((s) => (

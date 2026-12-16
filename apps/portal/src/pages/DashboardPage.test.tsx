@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DashboardPage } from './DashboardPage';
@@ -28,6 +28,7 @@ const heating = {
   location: null,
   createdAt: new Date().toISOString(),
   updatedAt: new Date().toISOString(),
+  resolvedAt: null,
   building: { id: 'b', name: 'Maple Court' },
   unit: { id: 'u', label: '3B' },
   tenant: { id: 't', name: 'Ben' },
@@ -41,7 +42,8 @@ const day = (i: number) => ({
   created: i === 0 ? 2 : 0,
   resolved: 0,
 });
-const dashboard = (queues: object) => ({
+const dashboard = (queues: object, needsAttention = 0) => ({
+  needsAttention,
   queues: { urgent: empty, unassigned: empty, stale: empty, resolved: empty, ...queues },
   trend: Array.from({ length: 14 }, (_, i) => day(13 - i)),
   activeByCategory: { hvac: 1 },
@@ -81,7 +83,7 @@ describe('DashboardPage', () => {
   function respond(body: () => Response) {
     fetchMock.mockImplementation(async (input) => {
       const url = String(input);
-      if (url === '/v1/dashboard') return body();
+      if (url.startsWith('/v1/dashboard?tz=')) return body();
       if (url === '/v1/stats')
         return json(200, {
           byStatus: {},
@@ -97,17 +99,24 @@ describe('DashboardPage', () => {
     respond(() =>
       json(
         200,
-        dashboard({
-          urgent: { items: [heating], total: 1 },
-          unassigned: { items: [heating], total: 1 },
-        }),
+        dashboard(
+          { urgent: { items: [heating], total: 1 }, unassigned: { items: [heating], total: 1 } },
+          1,
+        ),
       ),
     );
     renderPage();
-    expect(await screen.findByText('2 things need your attention.')).toBeInTheDocument();
+    expect(await screen.findByText('1 thing needs your attention.')).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: /Urgent/ })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('link', { name: 'No heating in bedroom' })).toBeInTheDocument();
     expect(screen.getByText('2 reported, 0 fixed')).toBeInTheDocument();
+
+    // Arrow keys move between queues, as tabs should.
+    fireEvent.keyDown(screen.getByRole('tab', { name: /Urgent/ }), { key: 'ArrowRight' });
+    const next = screen.getByRole('tab', { name: /Needs a technician/ });
+    expect(next).toHaveAttribute('aria-selected', 'true');
+    expect(next).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Assign' })).toBeInTheDocument();
   });
 
   it('says when nothing needs attention', async () => {

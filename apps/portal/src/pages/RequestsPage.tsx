@@ -103,6 +103,7 @@ export function RequestsPage() {
           className={`${inputClass} sm:w-36`}
         >
           <option value="">Any urgency</option>
+          <option value="urgent">High or emergency</option>
           {URGENCIES.map((u) => (
             <option key={u} value={u}>
               {URGENCY_LABELS[u]}
