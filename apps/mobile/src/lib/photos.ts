@@ -3,6 +3,7 @@ import * as Crypto from 'expo-crypto';
 import { Directory, File, Paths } from 'expo-file-system';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
+import BackupExclusion from '../../modules/backup-exclusion/src/BackupExclusionModule';
 import { api } from './api';
 
 /** A photo ready to upload: a JPEG kept in the app's own documents folder until it is sent. */
@@ -13,10 +14,14 @@ const MAX_SIDE = 2048;
 
 /**
  * Photos waiting to be sent live here rather than in the picker's cache, which iOS may empty
- * while a report waits in the outbox. Only this app can read the folder. Files are deleted as
- * soon as they are sent or given up, and swept at startup, so they stay only while needed.
+ * while a report waits in the outbox. The folder is private to the app and excluded from
+ * iCloud and device backups (see modules/backup-exclusion): these are photos of the tenant's
+ * home. Files are deleted as soon as they are sent or given up, and swept at startup.
  */
-const folder = () => new Directory(Paths.document, 'report-photos');
+const folder = () => new Directory(BackupExclusion.privateFolder('report-photos'));
+
+/** Where photos were kept before they moved out of backups; only swept now. */
+const legacyFolder = () => new Directory(Paths.document, 'report-photos');
 
 export type PickSource = 'camera' | 'library';
 
@@ -69,9 +74,7 @@ async function toJpeg(asset: ImagePicker.ImagePickerAsset): Promise<LocalPhoto> 
   const image = await context.renderAsync();
   const saved = await image.saveAsync({ format: SaveFormat.JPEG, compress: 0.85 });
 
-  const dir = folder();
-  dir.create({ idempotent: true, intermediates: true });
-  const kept = new File(dir, `${Crypto.randomUUID()}.jpg`);
+  const kept = new File(folder(), `${Crypto.randomUUID()}.jpg`);
   await new File(saved.uri).move(kept);
   return { uri: kept.uri, width: saved.width, height: saved.height };
 }
@@ -82,10 +85,11 @@ async function toJpeg(asset: ImagePicker.ImagePickerAsset): Promise<LocalPhoto> 
  * hold photos, with the files saved reports still need.
  */
 export function sweepPhotos(keep: Set<string>) {
-  const dir = folder();
-  if (!dir.exists) return;
-  for (const entry of dir.list()) {
-    if (entry instanceof File && !keep.has(entry.uri)) deletePhotos([entry.uri]);
+  for (const dir of [folder(), legacyFolder()]) {
+    if (!dir.exists) continue;
+    for (const entry of dir.list()) {
+      if (entry instanceof File && !keep.has(entry.uri)) deletePhotos([entry.uri]);
+    }
   }
 }
 
