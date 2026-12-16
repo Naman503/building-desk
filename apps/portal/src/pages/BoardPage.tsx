@@ -23,12 +23,12 @@ import {
 import { Camera, GripVertical, Loader2 } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
+import { AssignDialog } from '../components/AssignDialog';
 import { TONE_DOT, URGENCY_STRIP, UrgencyLabel } from '../components/badges';
-import { Dialog } from '../components/Dialog';
-import { Button, ErrorState, inputClass } from '../components/ui';
+import { Button, ErrorState } from '../components/ui';
 import { useUser } from '../lib/auth';
 import { timeAgo } from '../lib/format';
-import { type Move, useMoveRequest, useRequestList, useStaff } from '../lib/queries';
+import { type Move, useMoveRequest, useRequestList } from '../lib/queries';
 
 const COLUMNS: { status: RequestStatus; hint: string }[] = [
   { status: 'open', hint: 'Needs a technician' },
@@ -386,67 +386,5 @@ function CardSkeletons() {
         </div>
       ))}
     </div>
-  );
-}
-
-function AssignDialog({
-  request,
-  onClose,
-  onAssign,
-}: {
-  request: RequestSummary | null;
-  onClose: () => void;
-  onAssign: (assigneeId: string) => void;
-}) {
-  const staff = useStaff(request !== null);
-  const [choice, setChoice] = useState('');
-  return (
-    <Dialog
-      open={request !== null}
-      onOpenChange={(open) => {
-        if (!open) {
-          setChoice('');
-          onClose();
-        }
-      }}
-      title="Who should fix it?"
-      description={request ? `${request.ref}: ${request.title}` : undefined}
-    >
-      {staff.isPending ? (
-        <p className="text-sm text-muted">Loading technicians…</p>
-      ) : staff.isError ? (
-        <p className="text-sm text-alarm-text">Could not load technicians.</p>
-      ) : staff.data.length === 0 ? (
-        <p className="text-sm text-muted">No technicians work in this building yet.</p>
-      ) : (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (choice) onAssign(choice);
-            setChoice('');
-          }}
-          className="flex gap-2"
-        >
-          <select
-            aria-label="Technician"
-            value={choice}
-            onChange={(e) => setChoice(e.target.value)}
-            className={inputClass}
-          >
-            <option value="" disabled>
-              Choose…
-            </option>
-            {staff.data.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name} ({s.activeAssignments} active)
-              </option>
-            ))}
-          </select>
-          <Button type="submit" disabled={!choice}>
-            Assign
-          </Button>
-        </form>
-      )}
-    </Dialog>
   );
 }

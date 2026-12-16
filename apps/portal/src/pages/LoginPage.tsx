@@ -14,7 +14,7 @@ export function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  if (auth.status === 'signed-in') return <Navigate to="/requests" replace />;
+  if (auth.status === 'signed-in') return <Navigate to="/" replace />;
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -23,7 +23,7 @@ export function LoginPage() {
     try {
       await auth.login(email, password);
       const from = (location.state as { from?: string } | null)?.from;
-      navigate(from ?? '/requests', { replace: true });
+      navigate(from ?? '/', { replace: true });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Cannot sign in right now. Try again.');
     } finally {

@@ -42,6 +42,8 @@
   --color-alarm-soft: #fde4e4;
   --color-alarm-text: #b4202a;
   --color-scrim: rgba(11, 14, 20, 0.5);
+  /* Chart series 2 (series 1 is brand); checked for colour-blind separation. */
+  --color-series-2: #0e9488;
   /* The sidebar stays dark in both themes. */
   --color-rail: #0e121b;
 
@@ -69,6 +71,11 @@
     from {
       opacity: 0;
       transform: translate(-50%, -48%) scale(0.97);
+    }
+  }
+  @keyframes slide-in {
+    from {
+      transform: translateX(-100%);
     }
   }
   @keyframes pulse-soft {
@@ -119,6 +126,7 @@
   --color-alarm-text: #ff8f91;
   --color-scrim: rgba(0, 0, 0, 0.6);
   --color-rail: #080a0f;
+  --color-series-2: #1fae9f;
 
   --shadow-card: 0 0 0 1px var(--color-line);
   --shadow-lift: 0 18px 36px -14px rgb(0 0 0 / 0.7);

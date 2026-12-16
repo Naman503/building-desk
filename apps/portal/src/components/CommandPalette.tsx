@@ -3,6 +3,7 @@ import { Command } from 'cmdk';
 import {
   ClipboardList,
   KanbanSquare,
+  LayoutDashboard,
   LogOut,
   Monitor,
   Moon,
@@ -55,6 +56,12 @@ export function CommandPalette({
     {
       heading: 'Go to',
       items: [
+        {
+          label: 'Home',
+          words: 'Home dashboard overview',
+          icon: LayoutDashboard,
+          run: () => navigate('/'),
+        },
         {
           label: 'Requests',
           words: 'Requests list',

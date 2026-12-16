@@ -24,3 +24,9 @@ const dateTime = new Intl.DateTimeFormat('en-GB', {
   minute: '2-digit',
 });
 export const formatDateTime = (iso: string) => dateTime.format(new Date(iso));
+
+/** "under 1h", "20h" or "3 days". */
+export function formatHours(h: number) {
+  if (h < 1) return 'under 1h';
+  return h < 48 ? `${Math.round(h)}h` : `${Math.round(h / 24)} days`;
+}

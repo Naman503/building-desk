@@ -1,5 +1,6 @@
 import type {
   Category,
+  Dashboard,
   ListRequestsQuery,
   RequestDetail,
   RequestList,
@@ -31,6 +32,8 @@ export const keys = {
   list: (f: Filters) => ['requests', 'list', f] as const,
   detail: (id: string) => ['requests', 'detail', id] as const,
   stats: ['stats'] as const,
+  // Under stats, so everything that refreshes the counts refreshes the dashboard too.
+  dashboard: ['stats', 'dashboard'] as const,
   staff: ['staff'] as const,
   units: ['units'] as const,
 };
@@ -54,6 +57,9 @@ export const useRequest = (id: string) =>
 
 export const useStats = () =>
   useQuery({ queryKey: keys.stats, queryFn: () => api<Stats>('/stats') });
+
+export const useDashboard = () =>
+  useQuery({ queryKey: keys.dashboard, queryFn: () => api<Dashboard>('/dashboard') });
 
 export const useStaff = (enabled = true) =>
   useQuery({ queryKey: keys.staff, queryFn: () => api<StaffMember[]>('/staff'), enabled });

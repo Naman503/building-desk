@@ -17,6 +17,11 @@ async function signIn(page: Page, email: string) {
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Sign in' }).click();
+  // Staff land on their dashboard; the steps below work from the request list.
+  await expect(
+    page.getByRole('heading', { name: /^Good (morning|afternoon|evening)/ }),
+  ).toBeVisible();
+  await page.getByRole('link', { name: 'Requests', exact: true }).click();
   await expect(page).toHaveURL(/\/requests$/);
 }
 
@@ -97,7 +102,7 @@ test('a technician cannot open the tenants page', async ({ page }) => {
   await signIn(page, 'tom.tech@example.com');
   await expect(page.getByRole('link', { name: 'Tenants' })).toHaveCount(0);
   await page.goto('/tenants');
-  await expect(page).toHaveURL(/\/requests$/);
+  await expect(page).toHaveURL(/\/$/);
 });
 
 test('a wrong password shows a clear error', async ({ page }) => {
