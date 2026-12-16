@@ -6,7 +6,7 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "dev.buildingdesk.tenant",
@@ -19,7 +19,7 @@
     "android": {
       "package": "dev.buildingdesk.tenant",
       "adaptiveIcon": {
-        "backgroundColor": "#0F6B6E",
+        "backgroundColor": "#1535C9",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -41,6 +41,20 @@
           "photosPermission": "Building Desk uses your photos so you can show the problem you are reporting.",
           "cameraPermission": "Building Desk uses the camera so you can photograph the problem you are reporting.",
           "microphonePermission": false
+        }
+      ],
+      "expo-font",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 140,
+          "resizeMode": "contain",
+          "backgroundColor": "#1535C9",
+          "dark": {
+            "image": "./assets/splash-icon.png",
+            "backgroundColor": "#0B0E14"
+          }
         }
       ]
     ],

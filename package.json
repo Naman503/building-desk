@@ -14,7 +14,8 @@
     "format": "biome check --write .",
     "test": "pnpm -r test",
     "verify": "scripts/verify.sh",
-    "e2e": "pnpm --filter @building-desk/e2e e2e"
+    "e2e": "pnpm --filter @building-desk/e2e e2e",
+    "brand": "node scripts/brand-assets.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",
