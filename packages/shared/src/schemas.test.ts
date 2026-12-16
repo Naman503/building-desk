@@ -36,3 +36,22 @@ describe('acceptInviteBodySchema', () => {
     expect(parsed.email).toBe('tenant@example.com');
   });
 });
+
+describe('form messages', () => {
+  it('tells a person what to change, not what the validator expected', () => {
+    const result = createRequestBodySchema.safeParse({
+      title: 'Hi',
+      description: 'Short',
+      category: 'plumbing',
+      urgency: 'low',
+    });
+    expect(result.success).toBe(false);
+    const messages = Object.fromEntries(
+      (result.error?.issues ?? []).map((i) => [String(i.path[0]), i.message]),
+    );
+    expect(messages).toEqual({
+      title: 'Use at least 3 characters',
+      description: 'Use at least 10 characters',
+    });
+  });
+});

@@ -1,7 +1,13 @@
 import { z } from 'zod';
 import { CATEGORIES, REQUEST_STATUSES, ROLES, URGENCIES } from './enums';
 
-const trimmed = (min: number, max: number) => z.string().trim().min(min).max(max);
+/** Trimmed text with messages a person can act on, e.g. "Use at least 10 characters". */
+const trimmed = (min: number, max: number) =>
+  z
+    .string()
+    .trim()
+    .min(min, min === 1 ? 'This cannot be empty' : `Use at least ${min} characters`)
+    .max(max, `Use at most ${max} characters`);
 
 export const emailSchema = z.string().trim().toLowerCase().max(254).pipe(z.email());
 

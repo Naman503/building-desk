@@ -1,3 +1,4 @@
+export * from './design';
 export * from './enums';
 export * from './live';
 export * from './responses';
