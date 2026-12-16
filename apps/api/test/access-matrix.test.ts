@@ -70,6 +70,7 @@ describe('reading requests', () => {
       ['get', `/v1/requests/${ids[1001]}`],
       ['get', '/v1/staff'],
       ['get', '/v1/stats'],
+      ['get', '/v1/dashboard'],
       ['get', '/v1/units'],
       ['get', '/v1/invites'],
     ] as const) {

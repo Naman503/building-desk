@@ -1,0 +1,85 @@
+import { sql } from 'drizzle-orm';
+import { describe, expect, it } from 'vitest';
+import { api, loginAs, requestIds, setupTestApp } from './helpers';
+
+const ctx = setupTestApp();
+
+type Item = { ref: string };
+const refs = (items: Item[]) => items.map((i) => i.ref).sort();
+
+describe('GET /v1/dashboard', () => {
+  it('gives a manager the queues, trend and activity for their buildings only', async () => {
+    const maya = await loginAs(ctx.app, 'maya');
+    const res = await api(ctx.app).get('/v1/dashboard', maya.accessToken);
+    expect(res.status).toBe(200);
+    const { queues, trend, activeByCategory, activity } = res.json;
+
+    expect(refs(queues.urgent.items)).toEqual(['BD-1003']);
+    expect(queues.unassigned).toMatchObject({ total: 1, items: [{ ref: 'BD-1003' }] });
+    expect(queues.resolved).toMatchObject({ total: 1, items: [{ ref: 'BD-1002' }] });
+
+    expect(trend).toHaveLength(14);
+    expect(trend.at(-1).date).toBe(new Date().toISOString().slice(0, 10));
+    expect(trend.reduce((n: number, d: { created: number }) => n + d.created, 0)).toBe(4);
+
+    expect(activeByCategory).toMatchObject({ plumbing: 1, hvac: 1, security: 1, appliance: 0 });
+
+    // Harbour View's washing machine (BD-1005) belongs to another manager.
+    expect(activity.length).toBeGreaterThan(0);
+    expect(activity.some((a: { request: Item }) => a.request.ref === 'BD-1005')).toBe(false);
+  });
+
+  it('lists active work with no change for two days as stale', async () => {
+    const ids = await requestIds(ctx.db);
+    await ctx.db.execute(
+      sql`update maintenance_requests set updated_at = now() - interval '3 days' where id = ${ids[1004]}`,
+    );
+    await ctx.db.execute(
+      sql`update maintenance_requests set updated_at = now() where id = ${ids[1001]}`,
+    );
+    const maya = await loginAs(ctx.app, 'maya');
+    const res = await api(ctx.app).get('/v1/dashboard', maya.accessToken);
+    expect(refs(res.json.queues.stale.items)).toEqual(['BD-1004']);
+  });
+
+  it('shows staff-only notes to staff, marked as internal', async () => {
+    const ids = await requestIds(ctx.db);
+    const maya = await loginAs(ctx.app, 'maya');
+    await api(ctx.app).post(
+      `/v1/requests/${ids[1003]}/comments`,
+      { body: 'Check the boiler pressure first.', internal: true },
+      maya.accessToken,
+    );
+    const res = await api(ctx.app).get('/v1/dashboard', maya.accessToken);
+    expect(res.json.activity[0]).toMatchObject({
+      type: 'comment',
+      internal: true,
+      excerpt: 'Check the boiler pressure first.',
+      request: { ref: 'BD-1003' },
+      actor: { name: 'Maya Fernandes', role: 'manager' },
+    });
+  });
+
+  it('gives a technician only the work assigned to them', async () => {
+    const tom = await loginAs(ctx.app, 'tom');
+    const res = await api(ctx.app).get('/v1/dashboard', tom.accessToken);
+    expect(res.status).toBe(200);
+    expect(res.json.queues.unassigned.total).toBe(0);
+    expect(res.json.queues.urgent.total).toBe(0);
+    const seen = new Set(res.json.activity.map((a: { request: Item }) => a.request.ref));
+    expect([...seen].sort()).toEqual(['BD-1001', 'BD-1004']);
+  });
+
+  it('scopes another building to its own manager', async () => {
+    const omar = await loginAs(ctx.app, 'omar');
+    const res = await api(ctx.app).get('/v1/dashboard', omar.accessToken);
+    expect(refs(res.json.queues.urgent.items)).toEqual(['BD-1005']);
+    expect(res.json.queues.unassigned.total).toBe(1);
+  });
+
+  it('is not for tenants or anonymous callers', async () => {
+    const ana = await loginAs(ctx.app, 'ana');
+    expect((await api(ctx.app).get('/v1/dashboard', ana.accessToken)).status).toBe(403);
+    expect((await api(ctx.app).get('/v1/dashboard')).status).toBe(401);
+  });
+});

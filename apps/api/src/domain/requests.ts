@@ -79,7 +79,7 @@ const summaryColumns = {
   attachmentCount: sql<number>`(select count(*)::int from ${attachments} where ${attachments.requestId} = ${requests.id})`,
 };
 
-function baseQuery(db: DbOrTx) {
+export function baseQuery(db: DbOrTx) {
   return db
     .select(summaryColumns)
     .from(requests)
@@ -92,7 +92,7 @@ function baseQuery(db: DbOrTx) {
 
 type SummaryRow = Awaited<ReturnType<ReturnType<typeof baseQuery>['execute']>>[number];
 
-function toSummary(r: SummaryRow): RequestSummary {
+export function toSummary(r: SummaryRow): RequestSummary {
   return {
     id: r.id,
     ref: formatRef(r.number),

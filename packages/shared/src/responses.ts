@@ -142,3 +142,44 @@ export const createdInviteSchema = inviteSchema
   .meta({ id: 'CreatedInvite' });
 
 export const formatRef = (number: number) => `BD-${number}`;
+
+/** A short list for the dashboard, with how many there are in total. */
+const queueSchema = z.object({ items: z.array(requestSummarySchema), total: z.number().int() });
+
+export const activityItemSchema = z
+  .object({
+    id: z.uuid(),
+    type: requestEventSchema.shape.type,
+    createdAt: z.iso.datetime(),
+    actor: z.object({ name: z.string(), role: z.enum(ROLES) }).nullable(),
+    request: z.object({ id: z.uuid(), ref: z.string(), title: z.string() }),
+    internal: z.boolean(),
+    /** The status moved to, or the technician assigned. */
+    to: z.string().nullable(),
+    /** The first 160 characters of a comment. */
+    excerpt: z.string().nullable(),
+  })
+  .meta({ id: 'ActivityItem' });
+export type ActivityItem = z.infer<typeof activityItemSchema>;
+
+export const dashboardSchema = z
+  .object({
+    queues: z.object({
+      /** Active and high or emergency urgency, most urgent and oldest first. */
+      urgent: queueSchema,
+      /** Open with nobody assigned, oldest first. */
+      unassigned: queueSchema,
+      /** Assigned, in progress or on hold with no change for two days. */
+      stale: queueSchema,
+      /** Fixed, waiting for the tenant to confirm. */
+      resolved: queueSchema,
+    }),
+    /** The last 14 days (UTC), oldest first. */
+    trend: z.array(
+      z.object({ date: z.iso.date(), created: z.number().int(), resolved: z.number().int() }),
+    ),
+    activeByCategory: z.record(z.enum(CATEGORIES), z.number().int()),
+    activity: z.array(activityItemSchema),
+  })
+  .meta({ id: 'Dashboard' });
+export type Dashboard = z.infer<typeof dashboardSchema>;

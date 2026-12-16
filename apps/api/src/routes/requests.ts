@@ -2,6 +2,7 @@ import {
   assignBodySchema,
   commentBodySchema,
   createRequestBodySchema,
+  dashboardSchema,
   listRequestsQuerySchema,
   requestDetailSchema,
   requestListSchema,
@@ -13,6 +14,7 @@ import {
 import { createRoute, OpenAPIHono } from '@hono/zod-openapi';
 import { z } from 'zod';
 import { requireAuth, requireRole } from '../auth/middleware';
+import { getDashboard } from '../domain/dashboard';
 import {
   addComment,
   assignRequest,
@@ -173,6 +175,19 @@ const statsRoute = createRoute({
   },
 });
 
+const dashboardRoute = createRoute({
+  method: 'get',
+  path: '/dashboard',
+  tags: ['Staff'],
+  summary: 'What needs attention, recent trend and activity, scoped to the caller',
+  ...secured,
+  middleware: [requireAuth, requireRole('manager', 'technician')],
+  responses: {
+    200: { description: 'Dashboard', content: { 'application/json': { schema: dashboardSchema } } },
+    ...problemResponses(401, 403),
+  },
+});
+
 export function requestRoutes() {
   const app = new OpenAPIHono<AppEnv>();
   // Generous for people, tight enough to stop a runaway client or a spammer.
@@ -242,6 +257,9 @@ export function requestRoutes() {
 
   app.openapi(staffRoute, async (c) =>
     c.json(await listTechnicians(c.get('deps').db, c.get('user')), 200),
+  );
+  app.openapi(dashboardRoute, async (c) =>
+    c.json(await getDashboard(c.get('deps').db, c.get('user')), 200),
   );
   app.openapi(statsRoute, async (c) =>
     c.json(await getStats(c.get('deps').db, c.get('user')), 200),
