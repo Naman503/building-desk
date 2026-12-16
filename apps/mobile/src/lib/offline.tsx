@@ -12,11 +12,19 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
-import { AppState } from 'react-native';
+import { Alert, AppState } from 'react-native';
 import { createMMKV } from 'react-native-mmkv';
 import { api } from './api';
 import { useAuth, useUser } from './auth';
-import { createOutbox, type Outbox, type OutboxItem } from './outbox';
+import {
+  createOutbox,
+  type Outbox,
+  type OutboxItem,
+  type OutboxPhoto,
+  referencedPhotos,
+  sendReport,
+} from './outbox';
+import { deletePhotos, sweepPhotos, uploadPhoto } from './photos';
 
 const KEY_NAME = 'bd.outboxKey';
 
@@ -33,9 +41,18 @@ async function openOutbox(): Promise<Outbox> {
     key = btoa(String.fromCharCode(...Crypto.getRandomBytes(24)));
     await SecureStore.setItemAsync(KEY_NAME, key, options);
   }
-  return createOutbox(
-    createMMKV({ id: 'building-desk.outbox', encryptionKey: key, encryptionType: 'AES-256' }),
-  );
+  const storage = createMMKV({
+    id: 'building-desk.outbox',
+    encryptionKey: key,
+    encryptionType: 'AES-256',
+  });
+  // Nothing else holds photos yet, so any file no saved report needs is left over.
+  try {
+    sweepPhotos(referencedPhotos(storage));
+  } catch {
+    // Cleaning up must never stop the outbox from opening.
+  }
+  return createOutbox(storage, deletePhotos);
 }
 
 let opening: Promise<Outbox> | null = null;
@@ -44,12 +61,32 @@ const getOutbox = () => {
   return opening;
 };
 
-const send = (item: OutboxItem) =>
+const createReport = (item: OutboxItem) =>
   api<RequestDetail>('/requests', {
     method: 'POST',
     body: item.body,
     headers: { 'idempotency-key': item.key },
   });
+
+/** Sends a report and its photos; safe to repeat after any failure. */
+export const send = (item: OutboxItem) =>
+  sendReport(item, { create: createReport, upload: uploadPhoto });
+
+/** Tells the tenant which photos of a report the server would not take. */
+export function reportSkippedPhotos(title: string, skipped: string[]) {
+  if (skipped.length === 0) return;
+  Alert.alert(
+    skipped.length === 1 ? 'A photo was not added' : `${skipped.length} photos were not added`,
+    `Your report "${title}" was sent, but ${skipped.length === 1 ? 'one photo was' : 'some photos were'} refused: ${[...new Set(skipped)].join(' ')}`,
+  );
+}
+
+/** Sends a saved report and tells the tenant about any photo that was refused. */
+const sendSaved = async (item: OutboxItem) => {
+  const result = await send(item);
+  reportSkippedPhotos(item.body.title, result.skipped);
+  return result;
+};
 
 type OutboxContext = { outbox: Outbox | null; flush: () => Promise<void> };
 const Context = createContext<OutboxContext>({ outbox: null, flush: async () => {} });
@@ -66,7 +103,7 @@ export function OutboxProvider({ children }: { children: ReactNode }) {
 
   const flush = useCallback(async () => {
     if (!outbox || !userId) return;
-    const sent = await outbox.flush(userId, send);
+    const sent = await outbox.flush(userId, sendSaved);
     if (sent > 0) queryClient.invalidateQueries({ queryKey: ['requests', 'list'] });
   }, [outbox, userId, queryClient]);
 
@@ -99,7 +136,8 @@ export function useOutbox() {
   return {
     items,
     ready: outbox !== null,
-    add: (key: string, body: OutboxItem['body']) => outbox?.add(user.id, key, body),
+    add: (key: string, body: OutboxItem['body'], photos?: OutboxPhoto[]) =>
+      outbox?.add(user.id, key, body, photos),
     discard: (key: string) => outbox?.discard(user.id, key),
     retry: (key: string) => {
       outbox?.retry(user.id, key);

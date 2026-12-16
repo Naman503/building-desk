@@ -67,7 +67,11 @@ function OutboxRow({ item, outbox }: { item: OutboxItem; outbox: ReturnType<type
       <Text style={{ fontSize: 14, color: failed ? colors.alarm : '#7A5B00' }}>
         {failed
           ? `Not sent: ${item.error ?? 'the building team could not accept it'}`
-          : 'Waiting to send. It goes out by itself when you are back online.'}
+          : `Waiting to send${
+              item.photos?.length
+                ? ` with ${item.photos.length} photo${item.photos.length > 1 ? 's' : ''}`
+                : ''
+            }. It goes out by itself when you are back online.`}
       </Text>
       <View style={{ flexDirection: 'row', gap: 16, marginTop: 4 }}>
         <Pressable

@@ -82,9 +82,9 @@ export async function storedUser(): Promise<User | null> {
   return parsed.success ? parsed.data : null;
 }
 
-async function request(path: string, init: RequestInit): Promise<Response> {
+async function request(path: string, init: RequestInit, timeoutMs = TIMEOUT_MS): Promise<Response> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     return await fetch(`${apiBaseUrl()}${path}`, { ...init, signal: controller.signal });
   } catch {
@@ -203,19 +203,35 @@ export async function signOut() {
   await setSession(null);
 }
 
-type Options = { method?: string; body?: unknown; headers?: Record<string, string> };
+type Options = {
+  method?: string;
+  /** JSON-encoded, except FormData, which is sent as multipart as it is. */
+  body?: unknown;
+  headers?: Record<string, string>;
+  /** For slow requests such as photo uploads on mobile data. */
+  timeoutMs?: number;
+};
 
 export async function api<T>(path: string, opts: Options = {}, retried = false): Promise<T> {
   if (!accessToken && !retried) await refreshSession();
   const headers: Record<string, string> = { ...opts.headers };
   if (accessToken) headers.authorization = `Bearer ${accessToken}`;
-  if (opts.body !== undefined) headers['content-type'] = 'application/json';
+  const isForm = opts.body instanceof FormData;
+  if (opts.body !== undefined && !isForm) headers['content-type'] = 'application/json';
 
-  const res = await request(`/v1${path}`, {
-    method: opts.method ?? 'GET',
-    headers,
-    body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
-  });
+  const res = await request(
+    `/v1${path}`,
+    {
+      method: opts.method ?? 'GET',
+      headers,
+      body: isForm
+        ? (opts.body as FormData)
+        : opts.body === undefined
+          ? undefined
+          : JSON.stringify(opts.body),
+    },
+    opts.timeoutMs,
+  );
   if (res.status === 401 && !retried) {
     const session = await refreshSession();
     if (session) return api<T>(path, opts, true);

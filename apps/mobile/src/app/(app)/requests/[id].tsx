@@ -19,6 +19,7 @@ import {
   View,
 } from 'react-native';
 import { z } from 'zod';
+import { Photos } from '../../../components/Photos';
 import {
   Button,
   CenterMessage,
@@ -307,6 +308,8 @@ export default function RequestDetailScreen() {
           <Detail label="Home" value={`${r.building.name}, ${r.unit.label}`} />
           <Detail label="Reported" value={timeAgo(r.createdAt)} />
         </View>
+
+        <Photos request={r} />
 
         <View style={{ gap: 12 }}>
           <Text style={{ fontSize: 20, fontWeight: '700', color: colors.ink }}>History</Text>

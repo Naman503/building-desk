@@ -33,6 +33,15 @@
         {
           "configureAndroidBackup": true
         }
+      ],
+      "expo-image",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Building Desk uses your photos so you can show the problem you are reporting.",
+          "cameraPermission": "Building Desk uses the camera so you can photograph the problem you are reporting.",
+          "microphonePermission": false
+        }
       ]
     ],
     "experiments": {

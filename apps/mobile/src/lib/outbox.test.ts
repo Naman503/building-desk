@@ -1,6 +1,15 @@
 import type { RequestDetail } from '@building-desk/shared';
 import { ApiError } from './api';
-import { createOutbox, type OutboxItem, type OutboxStorage } from './outbox';
+import {
+  createOutbox,
+  type OutboxItem,
+  type OutboxStorage,
+  PhotosNotSent,
+  referencedPhotos,
+  sendOrSave,
+  sendReport,
+  uploadPhotos,
+} from './outbox';
 
 jest.mock('expo-secure-store', () => ({}));
 jest.mock('./config', () => ({ apiBaseUrl: () => 'http://api.test' }));
@@ -163,4 +172,208 @@ test("one tenant's flush does not swallow another tenant's", async () => {
   expect(await outbox.flush('ben', ok)).toBe(1);
   release();
   expect(await anaRun).toBe(1);
+});
+
+describe('photos', () => {
+  const photo = (n: number) => ({ uri: `file:///docs/report-photos/${n}.jpg`, key: `p${n}` });
+  const detail = (id: string) => ({ id }) as RequestDetail;
+  const refused = () => new ApiError(409, 'request_closed', 'This request is closed');
+
+  test('sends the report, then each photo with its own key', async () => {
+    const calls: string[] = [];
+    const result = await sendReport(
+      {
+        key: 'k1',
+        body: body('Leak'),
+        photos: [photo(1), photo(2)],
+        createdAt: '',
+        status: 'waiting',
+      },
+      {
+        create: async (item) => {
+          calls.push(`create ${item.key}`);
+          return detail('r1');
+        },
+        upload: async (id, p) => {
+          calls.push(`upload ${id} ${p.key}`);
+          return detail('r1');
+        },
+      },
+    );
+    expect(calls).toEqual(['create k1', 'upload r1 p1', 'upload r1 p2']);
+    expect(result).toEqual({ detail: detail('r1'), skipped: [] });
+  });
+
+  test('stops at a photo that could not be sent yet, so the whole report is tried again', async () => {
+    const item: OutboxItem = {
+      key: 'k1',
+      body: body('Leak'),
+      photos: [photo(1), photo(2)],
+      createdAt: '',
+      status: 'waiting',
+    };
+    const upload = jest.fn(async (_id: string, p: { key: string }) => {
+      if (p.key === 'p2') throw offline();
+      return detail('r1');
+    });
+    const err = await sendReport(item, { create: async () => detail('r1'), upload }).catch(
+      (e: unknown) => e,
+    );
+    // The report exists: the error says so, and which photos are still to send.
+    expect(err).toBeInstanceOf(PhotosNotSent);
+    expect((err as PhotosNotSent).detail).toEqual(detail('r1'));
+    expect((err as PhotosNotSent).remaining).toEqual([photo(2)]);
+    expect(upload).toHaveBeenCalledTimes(2);
+  });
+
+  test('a report that was never created fails with the original error', async () => {
+    const item: OutboxItem = { key: 'k1', body: body('Leak'), createdAt: '', status: 'waiting' };
+    const err = await sendReport(item, {
+      create: async () => {
+        throw offline();
+      },
+      upload: async () => detail('r1'),
+    }).catch((e: unknown) => e);
+    expect(err).not.toBeInstanceOf(PhotosNotSent);
+    expect((err as ApiError).isNetwork).toBe(true);
+  });
+
+  test('a report with photos still to send stays in the outbox and is retried', async () => {
+    const outbox = createOutbox(memoryStorage());
+    outbox.add('ana', 'k1', body('Leak'), [photo(1)]);
+    const sent = await outbox.flush('ana', async () => {
+      throw new PhotosNotSent(detail('r1'), [photo(1)], offline());
+    });
+    expect(sent).toBe(0);
+    expect(outbox.read('ana')[0]?.status).toBe('waiting');
+  });
+
+  test('uploads photos one by one and reports each one that needs no further attempt', async () => {
+    const done: string[] = [];
+    const upload = jest.fn(async (_id: string, p: { key: string }) => {
+      if (p.key === 'p2') throw refused();
+      if (p.key === 'p3') throw offline();
+      return detail('r1');
+    });
+    const err = await uploadPhotos('r1', [photo(1), photo(2), photo(3), photo(4)], upload, (p) =>
+      done.push(p.key),
+    ).catch((e: unknown) => e);
+    // p1 was sent and p2 refused for good: both are finished. p3 and p4 wait for a retry.
+    expect(done).toEqual(['p1', 'p2']);
+    expect((err as PhotosNotSent).remaining).toEqual([photo(3), photo(4)]);
+  });
+
+  test('skips a photo the server refuses for good: the report itself is in', async () => {
+    const upload = jest.fn(async (_id: string, p: { key: string }) => {
+      if (p.key === 'p1') throw refused();
+      return detail('r1');
+    });
+    const item: OutboxItem = {
+      key: 'k1',
+      body: body('Leak'),
+      photos: [photo(1), photo(2)],
+      createdAt: '',
+      status: 'waiting',
+    };
+    await expect(sendReport(item, { create: async () => detail('r1'), upload })).resolves.toEqual({
+      detail: detail('r1'),
+      skipped: ['This request is closed'],
+    });
+    expect(upload).toHaveBeenCalledTimes(2);
+  });
+
+  test('keeps photo files while their report waits and drops them once it is sent', async () => {
+    const dropped: string[] = [];
+    const storage = memoryStorage();
+    const outbox = createOutbox(storage, (uris) => dropped.push(...uris));
+    outbox.add('ana', 'k1', body('Leak'), [photo(1), photo(2)]);
+    expect(createOutbox(storage).read('ana')[0]?.photos).toEqual([photo(1), photo(2)]);
+
+    await outbox.flush('ana', async () => {
+      throw offline();
+    });
+    expect(dropped).toEqual([]);
+
+    await outbox.flush('ana', ok);
+    expect(dropped.sort()).toEqual([photo(1).uri, photo(2).uri]);
+  });
+
+  test('drops the photo files of a discarded report and of everything on sign-out', () => {
+    const dropped: string[] = [];
+    const outbox = createOutbox(memoryStorage(), (uris) => dropped.push(...uris));
+    outbox.add('ana', 'k1', body('Leak'), [photo(1)]);
+    outbox.add('ana', 'k2', body('Door'), [photo(2)]);
+    outbox.add('ana', 'k3', body('Tap'));
+
+    outbox.discard('ana', 'k1');
+    expect(dropped).toEqual([photo(1).uri]);
+    outbox.clear('ana');
+    expect(dropped).toEqual([photo(1).uri, photo(2).uri]);
+  });
+
+  test('keeps photo files when a refused report is marked failed and retried', async () => {
+    const dropped: string[] = [];
+    const outbox = createOutbox(memoryStorage(), (uris) => dropped.push(...uris));
+    outbox.add('ana', 'k1', body('Leak'), [photo(1)]);
+    await outbox.flush('ana', async () => {
+      throw new ApiError(400, 'validation_error', 'Invalid');
+    });
+    outbox.retry('ana', 'k1');
+    expect(outbox.read('ana')[0]?.status).toBe('waiting');
+    expect(dropped).toEqual([]);
+  });
+
+  test('finds every photo a saved report still needs, for every tenant on the phone', () => {
+    const storage = memoryStorage();
+    const outbox = createOutbox(storage);
+    outbox.add('ana', 'k1', body('Leak'), [photo(1), photo(2)]);
+    outbox.add('ben', 'k2', body('Draught'), [photo(3)]);
+    storage.set('unrelated', 'not json');
+    const all = Object.assign(storage, { getAllKeys: () => [...storage.data.keys()] });
+    expect(referencedPhotos(all)).toEqual(new Set([photo(1).uri, photo(2).uri, photo(3).uri]));
+  });
+
+  describe('sending a new report from the form', () => {
+    const item: OutboxItem = {
+      key: 'k1',
+      body: body('Leak'),
+      photos: [photo(1)],
+      createdAt: '',
+      status: 'waiting',
+    };
+    const fail = (err: unknown) => async () => {
+      throw err;
+    };
+
+    test('hands a report whose photos did not get through to the outbox, with its keys', async () => {
+      const saved: OutboxItem[] = [];
+      const result = await sendOrSave(
+        item,
+        fail(new PhotosNotSent(detail('r1'), [photo(1)], offline())),
+        (i) => saved.push(i) > 0,
+      );
+      // The report is in, so the form leaves; the outbox finishes the photos with the same keys.
+      expect(result).toEqual({ status: 'saved', detail: detail('r1') });
+      expect(saved).toEqual([item]);
+    });
+
+    test('saves a report for later when there is no connection', async () => {
+      const saved: OutboxItem[] = [];
+      const result = await sendOrSave(item, fail(offline()), (i) => saved.push(i) > 0);
+      expect(result).toEqual({ status: 'saved', detail: undefined });
+      expect(saved).toHaveLength(1);
+    });
+
+    test('keeps a refused report on the form, so the tenant can fix it', async () => {
+      const saveForLater = jest.fn(() => true);
+      const invalid = new ApiError(400, 'validation_error', 'Invalid');
+      await expect(sendOrSave(item, fail(invalid), saveForLater)).rejects.toBe(invalid);
+      expect(saveForLater).not.toHaveBeenCalled();
+    });
+
+    test('passes the error on when there is no outbox to take the report', async () => {
+      const err = new PhotosNotSent(detail('r1'), [photo(1)], offline());
+      await expect(sendOrSave(item, fail(err), () => false)).rejects.toBe(err);
+    });
+  });
 });
