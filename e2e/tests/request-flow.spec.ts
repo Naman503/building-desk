@@ -57,9 +57,11 @@ test('a tenant raises a request, the manager assigns it, the technician fixes it
   await page.getByRole('searchbox', { name: 'Search requests' }).fill(ref);
   await expect(page.getByRole('row')).toHaveCount(2);
   await page.getByRole('link', { name: title }).click();
-  await page
-    .getByRole('combobox', { name: 'Technician' })
-    .selectOption({ label: 'Priya Nair (0 active)' });
+  await expect(page.getByRole('heading', { name: title })).toBeVisible();
+  // The label also shows her current workload, which other runs change; pick her by name.
+  const technician = page.getByRole('combobox', { name: 'Technician' });
+  const priya = await technician.locator('option', { hasText: 'Priya Nair' }).getAttribute('value');
+  await technician.selectOption(priya ?? '');
   await page.getByRole('button', { name: 'Assign', exact: true }).click();
   await expect(page.getByText('assigned it to Priya Nair')).toBeVisible();
   await signOut(page);
