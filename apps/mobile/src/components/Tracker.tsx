@@ -8,6 +8,7 @@ import { Check, Pause } from 'lucide-react-native';
 import { useEffect } from 'react';
 import { View } from 'react-native';
 import Animated, {
+  cancelAnimation,
   Easing,
   interpolate,
   useAnimatedStyle,
@@ -31,6 +32,11 @@ function usePulse() {
       -1,
       true,
     );
+    // Stop and rest when unmounted or when Reduce Motion turns on.
+    return () => {
+      cancelAnimation(pulse);
+      pulse.value = 0;
+    };
   }, [pulse, reduceMotion]);
   return pulse;
 }

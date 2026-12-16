@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import Animated, {
+  cancelAnimation,
   Easing,
   interpolateColor,
   type SharedValue,
@@ -219,6 +220,11 @@ export function SpinningLogo({ size = 140 }: { size?: number }) {
       withTiming(start + 2 * Math.PI, { duration: 9000, easing: Easing.inOut(Easing.cubic) }),
       -1,
     );
+    // Back to the logo's pose when unmounted or when Reduce Motion turns on.
+    return () => {
+      cancelAnimation(theta);
+      theta.value = start;
+    };
   }, [reduceMotion, theta, start]);
   // The block reaches sqrt(2) sideways and about 1.6 up or down from its centre.
   const spin: Spin = { theta, half: size / 2, scale: size / 2 / 1.62 };

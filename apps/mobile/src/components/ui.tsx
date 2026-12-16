@@ -24,6 +24,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import Animated, {
+  cancelAnimation,
   Easing,
   interpolate,
   useAnimatedStyle,
@@ -354,6 +355,11 @@ export function Skeleton({ style }: { style?: StyleProp<ViewStyle> }) {
       -1,
       true,
     );
+    // Stop and rest when unmounted or when Reduce Motion turns on.
+    return () => {
+      cancelAnimation(pulse);
+      pulse.value = 0;
+    };
   }, [pulse, reduceMotion]);
   const animated = useAnimatedStyle(() => ({
     opacity: interpolate(pulse.value, [0, 1], [1, 0.45]),
