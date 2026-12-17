@@ -9,6 +9,7 @@ import {
   urgencyTone,
 } from '@building-desk/shared';
 import * as Haptics from 'expo-haptics';
+import { LinearGradient } from 'expo-linear-gradient';
 import { type LucideIcon, TriangleAlert, WifiOff } from 'lucide-react-native';
 import { type ReactNode, useEffect, useState } from 'react';
 import {
@@ -34,7 +35,7 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
-import { elevation, type Theme, type as typeStyles, useTheme } from '../lib/theme';
+import { brandGradient, elevation, type Theme, type as typeStyles, useTheme } from '../lib/theme';
 
 const SPRING = { damping: 18, stiffness: 320, mass: 0.7 };
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
@@ -99,14 +100,13 @@ export function PressableScale({
   );
 }
 
-type ButtonVariant = 'primary' | 'ink' | 'secondary' | 'danger' | 'quiet';
+/** primary: the one main action (cobalt gradient). secondary: a second choice. danger: discard. */
+type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'quiet';
 
 function buttonColors({ c }: Theme, variant: ButtonVariant) {
   switch (variant) {
     case 'primary':
       return { bg: c.brand, fg: c.brandInk, border: c.brand };
-    case 'ink':
-      return { bg: c.ink, fg: c.paper, border: c.ink };
     case 'secondary':
       return { bg: c.panel, fg: c.ink, border: c.line };
     case 'danger':
@@ -133,19 +133,22 @@ export function Button({
   compact?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
-  const col = buttonColors(useTheme(), variant);
+  const theme = useTheme();
+  const col = buttonColors(theme, variant);
   const off = !!(disabled || busy);
+  const radius = compact ? 13 : 17;
+  const primary = variant === 'primary';
   return (
     <PressableScale
       accessibilityRole="button"
       accessibilityLabel={title}
       accessibilityState={{ disabled: off, busy: !!busy }}
       disabled={off}
-      haptic={variant === 'primary' || variant === 'ink'}
+      haptic={primary}
       style={[
         {
           height: compact ? 42 : 54,
-          borderRadius: compact ? 13 : 17,
+          borderRadius: radius,
           paddingHorizontal: compact ? 14 : 20,
           backgroundColor: col.bg,
           borderWidth: 1,
@@ -156,10 +159,33 @@ export function Button({
           gap: 8,
           opacity: disabled && !busy ? 0.45 : 1,
         },
+        primary && !theme.dark && !off
+          ? {
+              shadowColor: col.bg,
+              shadowOpacity: 0.28,
+              shadowRadius: 14,
+              shadowOffset: { width: 0, height: 8 },
+            }
+          : null,
         style,
       ]}
       {...rest}
     >
+      {primary ? (
+        <LinearGradient
+          colors={brandGradient(theme)}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 0, y: 1 }}
+          style={{
+            position: 'absolute',
+            top: -1,
+            left: -1,
+            right: -1,
+            bottom: -1,
+            borderRadius: radius,
+          }}
+        />
+      ) : null}
       {busy ? (
         <ActivityIndicator color={col.fg} />
       ) : (

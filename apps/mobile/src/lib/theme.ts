@@ -86,6 +86,11 @@ export function navigationTheme(t: Theme) {
   };
 }
 
+/** The main button's fill: a little lighter at the top, so it reads as raised. */
+export function brandGradient(t: Theme): [string, string] {
+  return t.dark ? ['#8AA2FF', t.c.brand] : ['#3D64FF', t.c.brand];
+}
+
 /** Shadow for raised cards. Soft in daylight; in the dark theme a border does the work. */
 export function elevation(t: Theme, level: 1 | 2 = 1) {
   if (t.dark) return { borderWidth: 1, borderColor: t.c.line };

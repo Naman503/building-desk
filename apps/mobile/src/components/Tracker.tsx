@@ -4,6 +4,7 @@ import {
   TRACKER_STEPS,
   trackerState,
 } from '@building-desk/shared';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Check, Pause } from 'lucide-react-native';
 import { useEffect } from 'react';
 import { View } from 'react-native';
@@ -18,7 +19,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { timeAgo } from '../lib/format';
-import { useTheme } from '../lib/theme';
+import { brandGradient, useTheme } from '../lib/theme';
 import { T } from './ui';
 
 /** 0 → 1 → 0 forever, for things happening right now. Stays at 0 with Reduce Motion. */
@@ -48,8 +49,10 @@ function accessibleSummary(status: RequestStatus) {
   return `Step ${s.current + 1} of 4: ${step}${s.paused ? ', paused' : ''}${s.complete ? ', done' : ''}`;
 }
 
-/** Four bars, like a parcel tracker. Drawn for the cobalt hero card, so it is light on dark. */
+/** Four bars, like a parcel tracker: done in cobalt, the live step pulsing in orange. */
 export function TrackerBar({ status }: { status: RequestStatus }) {
+  const theme = useTheme();
+  const { c } = theme;
   const s = trackerState(status);
   const pulse = usePulse();
   const now = useAnimatedStyle(() => ({ opacity: interpolate(pulse.value, [0, 1], [1, 0.45]) }));
@@ -66,15 +69,22 @@ export function TrackerBar({ status }: { status: RequestStatus }) {
                 flex: 1,
                 height: 6,
                 borderRadius: 3,
-                backgroundColor: 'rgba(255,255,255,0.22)',
+                backgroundColor: c.sunken,
                 overflow: 'hidden',
               }}
             >
-              {done ? <View style={{ flex: 1, backgroundColor: '#fff' }} /> : null}
+              {done ? (
+                <LinearGradient
+                  colors={brandGradient(theme)}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 0 }}
+                  style={{ flex: 1 }}
+                />
+              ) : null}
               {current ? (
                 <Animated.View
                   style={[
-                    { flex: 1, backgroundColor: s.paused ? '#F5D07F' : '#FFB49A' },
+                    { flex: 1, backgroundColor: s.paused ? c.hold : c.glow },
                     s.paused ? null : now,
                   ]}
                 />
@@ -88,7 +98,13 @@ export function TrackerBar({ status }: { status: RequestStatus }) {
           <T
             key={step}
             v="caption"
-            color={i <= s.current ? '#FFFFFF' : 'rgba(255,255,255,0.6)'}
+            color={
+              i === s.current && !s.complete
+                ? theme.tone(s.paused ? 'hold' : 'glow').text
+                : i <= s.current
+                  ? c.ink
+                  : c.muted
+            }
             style={{ flex: 1, fontSize: 11 }}
             numberOfLines={1}
           >
