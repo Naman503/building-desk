@@ -71,6 +71,13 @@
       "when": 1797526547395,
       "tag": "0009_photo_queue",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797529479838,
+      "tag": "0010_photo_retries",
+      "breakpoints": true
     }
   ]
 }

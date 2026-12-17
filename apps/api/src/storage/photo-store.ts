@@ -1,6 +1,7 @@
 import {
   DeleteObjectCommand,
   GetObjectCommand,
+  ListObjectsV2Command,
   NoSuchKey,
   PutObjectCommand,
   S3Client,
@@ -14,6 +15,8 @@ export interface PhotoStore {
   /** The object's bytes as a stream, or null if it does not exist. */
   get(key: string): Promise<{ body: ReadableStream<Uint8Array>; size: number } | null>;
   delete(key: string): Promise<void>;
+  /** Every object whose key starts with `prefix`, with when it was written. */
+  list(prefix: string): Promise<Array<{ key: string; writtenAt: Date }>>;
 }
 
 export type S3Settings = {
@@ -35,6 +38,9 @@ export class S3PhotoStore implements PhotoStore {
       endpoint: settings.endpoint,
       region: settings.region,
       forcePathStyle: settings.forcePathStyle,
+      // A store that stops answering fails the call instead of holding a request or a photo
+      // job open indefinitely.
+      requestHandler: { connectionTimeout: 3_000, requestTimeout: 30_000 },
       credentials: {
         accessKeyId: settings.accessKeyId,
         secretAccessKey: settings.secretAccessKey,
@@ -69,14 +75,39 @@ export class S3PhotoStore implements PhotoStore {
   async delete(key: string) {
     await this.client.send(new DeleteObjectCommand({ Bucket: this.settings.bucket, Key: key }));
   }
+
+  async list(prefix: string) {
+    const found: Array<{ key: string; writtenAt: Date }> = [];
+    let token: string | undefined;
+    do {
+      const page = await this.client.send(
+        new ListObjectsV2Command({
+          Bucket: this.settings.bucket,
+          Prefix: prefix,
+          ContinuationToken: token,
+        }),
+      );
+      for (const o of page.Contents ?? []) {
+        if (o.Key) found.push({ key: o.Key, writtenAt: o.LastModified ?? new Date() });
+      }
+      token = page.IsTruncated ? page.NextContinuationToken : undefined;
+    } while (token);
+    return found;
+  }
 }
 
 /** Keeps photos in memory. For tests, and for running the API without a store in development. */
 export class MemoryPhotoStore implements PhotoStore {
-  readonly objects = new Map<string, { bytes: Uint8Array; contentType: string }>();
+  readonly objects = new Map<string, { bytes: Uint8Array; contentType: string; writtenAt: Date }>();
 
   async put(key: string, bytes: Uint8Array, contentType: string) {
-    this.objects.set(key, { bytes, contentType });
+    this.objects.set(key, { bytes, contentType, writtenAt: new Date() });
+  }
+
+  async list(prefix: string) {
+    return [...this.objects]
+      .filter(([key]) => key.startsWith(prefix))
+      .map(([key, o]) => ({ key, writtenAt: o.writtenAt }));
   }
 
   async get(key: string) {
@@ -98,6 +129,10 @@ export class MemoryPhotoStore implements PhotoStore {
     this.objects.delete(key);
   }
 }
+
+/** True when photos go to S3, which every process can reach (memory belongs to one process). */
+export const hasSharedPhotoStore = (env: Env) =>
+  Boolean(env.S3_BUCKET && env.S3_ACCESS_KEY_ID && env.S3_SECRET_ACCESS_KEY);
 
 /** The store the environment asks for: S3 when configured, otherwise memory (development). */
 export function photoStoreFromEnv(env: Env, logger: Logger): PhotoStore {

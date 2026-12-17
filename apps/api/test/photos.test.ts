@@ -1,9 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import { PHOTO_LIMITS } from '@building-desk/shared';
+import { sql } from 'drizzle-orm';
 import sharp from 'sharp';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DemoUserKey } from '../src/db/seed-data';
-import { drainPhotoQueue } from '../src/jobs/photo-worker';
+import {
+  drainPhotoQueue,
+  ORPHAN_AGE_MS,
+  PHOTO_MAX_ATTEMPTS,
+  sweepOrphanedOriginals,
+} from '../src/jobs/photo-worker';
 import { MAX_INPUT_PIXELS } from '../src/lib/images';
 import { api, loginAs, requestIds, setupTestApp } from './helpers';
 
@@ -24,6 +30,20 @@ async function phonePhoto(format: 'jpeg' | 'png' | 'webp' | 'gif' = 'jpeg') {
 
 /** Runs the photo worker until the queue is empty, as the API process does in the background. */
 const processQueued = () => drainPhotoQueue(ctx.db, ctx.photos, ctx.logger);
+
+/** The queue as the worker sees it. */
+const queueRows = async () =>
+  (
+    await ctx.db.execute<{ attempts: number; due: boolean }>(
+      sql`select attempts, (retry_at is null or retry_at <= now()) as due from attachments where status = 'processing'`,
+    )
+  ).rows;
+
+/** Moves every queued photo's retry time to now, as if the wait had passed. */
+const makeDue = () =>
+  ctx.db.execute(
+    sql`update attachments set retry_at = now() - interval '1 second' where status = 'processing'`,
+  );
 
 /** Uploads a photo and lets the worker process it; see sendPhoto for the upload alone. */
 async function upload(...args: Parameters<typeof sendPhoto>) {
@@ -288,18 +308,73 @@ describe('the photo queue', () => {
     expect([...ctx.photos.objects.keys()].some((k) => k.startsWith('incoming/'))).toBe(false);
   });
 
-  it('keeps a job queued when storage fails during processing, and finishes it on the next run', async () => {
+  it('retries a job later when storage fails during processing, then finishes it', async () => {
     const ana = await token('ana');
     await sendPhoto(ids[1001], ana, await phonePhoto());
     const spy = vi.spyOn(ctx.photos, 'put').mockRejectedValueOnce(new Error('storage down'));
-    await expect(processQueued()).rejects.toThrow('storage down');
+    await processQueued();
     spy.mockRestore();
     const waiting = await api(ctx.app).get(`/v1/requests/${ids[1001]}`, ana);
     expect(waiting.json.attachments[0].status).toBe('processing');
+    const [job] = await queueRows();
+    expect(job?.attempts).toBe(1);
+    // Not picked up again at once: it waits for its retry time.
+    expect(job?.due).toBe(false);
+    expect(await processQueued()).toBe(0);
 
+    await makeDue();
     expect(await processQueued()).toBe(1);
     const done = await api(ctx.app).get(`/v1/requests/${ids[1001]}`, ana);
     expect(done.json.attachments[0].status).toBe('ready');
+  });
+
+  it(`gives up on a photo after ${PHOTO_MAX_ATTEMPTS} failed attempts, keeping nothing`, async () => {
+    const ana = await token('ana');
+    await sendPhoto(ids[1001], ana, await phonePhoto());
+    const spy = vi.spyOn(ctx.photos, 'put').mockRejectedValue(new Error('storage down'));
+    for (let i = 0; i < PHOTO_MAX_ATTEMPTS; i++) {
+      await makeDue();
+      await processQueued();
+    }
+    spy.mockRestore();
+    expect(await queueRows()).toHaveLength(0);
+    const detail = await api(ctx.app).get(`/v1/requests/${ids[1001]}`, ana);
+    expect(detail.json.attachments).toHaveLength(0);
+    expect(ctx.photos.objects.size).toBe(0);
+  });
+
+  it("takes over a job whose worker stopped, once that worker's lease runs out", async () => {
+    const ana = await token('ana');
+    await sendPhoto(ids[1001], ana, await phonePhoto());
+    // A worker claimed it (one attempt, leased) and then died.
+    await ctx.db.execute(
+      sql`update attachments set attempts = 1, retry_at = now() + interval '5 minutes'`,
+    );
+    expect(await processQueued()).toBe(0);
+    await makeDue();
+    expect(await processQueued()).toBe(1);
+    const detail = await api(ctx.app).get(`/v1/requests/${ids[1001]}`, ana);
+    expect(detail.json.attachments[0].status).toBe('ready');
+  });
+
+  it('deletes originals left behind by a crash, and only those', async () => {
+    const ana = await token('ana');
+    const queued = await sendPhoto(ids[1001], ana, await phonePhoto());
+    const queuedKey = `incoming/${queued.json.attachments[0].id}`;
+    const orphanKey = `incoming/${randomUUID()}`;
+    const recentKey = `incoming/${randomUUID()}`;
+    const old = new Date(Date.now() - ORPHAN_AGE_MS - 60_000);
+    const bytes = new Uint8Array([1]);
+    ctx.photos.objects.set(orphanKey, { bytes, contentType: 'x', writtenAt: old });
+    ctx.photos.objects.set(recentKey, { bytes, contentType: 'x', writtenAt: new Date() });
+    const waiting = ctx.photos.objects.get(queuedKey);
+    if (waiting) waiting.writtenAt = old;
+
+    expect(await sweepOrphanedOriginals(ctx.db, ctx.photos)).toBe(1);
+    expect(ctx.photos.objects.has(orphanKey)).toBe(false);
+    // Still queued, or too recent to judge: kept.
+    expect(ctx.photos.objects.has(queuedKey)).toBe(true);
+    expect(ctx.photos.objects.has(recentKey)).toBe(true);
   });
 
   it('never gives the same photo to two workers', async () => {

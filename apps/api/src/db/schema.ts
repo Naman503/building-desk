@@ -270,6 +270,13 @@ export const attachments = pgTable(
     idempotencyKey: uuid('idempotency_key'),
     /** The photo worker's queue: processing rows are its jobs, oldest first. */
     status: photoStatusEnum('status').notNull().default('ready'),
+    /** Processing attempts so far; the worker gives up on a photo after a few. */
+    attempts: integer('attempts').notNull().default(0),
+    /**
+     * When the worker may next pick the photo up: a lease while a worker has it (so a crashed
+     * worker's job comes back), or a backoff after a failed attempt. Null means now.
+     */
+    retryAt: timestamp('retry_at', { withTimezone: true }),
     createdAt: createdAt(),
   },
   (t) => [

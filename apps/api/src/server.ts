@@ -6,13 +6,18 @@ import { startPhotoWorker } from './jobs/photo-worker';
 import { createLogger } from './lib/logger';
 import { PostgresLimitStore } from './lib/rate-limit';
 import { RealtimeHub } from './realtime/hub';
-import { photoStoreFromEnv } from './storage/photo-store';
+import { hasSharedPhotoStore, photoStoreFromEnv } from './storage/photo-store';
 
 const env = loadEnv();
 const logger = createLogger(env.LOG_LEVEL, env.NODE_ENV === 'development');
 const { db, pool } = createDb(env.DATABASE_URL);
 const realtime = new RealtimeHub(env.DATABASE_URL, logger);
 await realtime.start();
+if (env.PHOTO_WORKER === 'off' && !hasSharedPhotoStore(env)) {
+  // Separate workers cannot read photos kept in this process's memory.
+  logger.error('PHOTO_WORKER=off needs S3 settings, so separate workers can read the uploads');
+  process.exit(1);
+}
 const photos = photoStoreFromEnv(env, logger);
 // Photos are processed off the request path. "inline" runs the worker in this process (one
 // command for development and the demo); "off" leaves it to separate worker processes
