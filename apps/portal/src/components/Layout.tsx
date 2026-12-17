@@ -12,7 +12,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
 import { NavLink, Outlet } from 'react-router';
 import { useAuth, useUser } from '../lib/auth';
 import { useLiveUpdates } from '../lib/live';
@@ -21,7 +21,7 @@ import { type ThemeChoice, useTheme } from '../lib/theme';
 import { CommandPalette } from './CommandPalette';
 import { LogoMark } from './Logo';
 import { ShortcutsDialog } from './ShortcutsDialog';
-import { Kbd } from './ui';
+import { Kbd, Spinner } from './ui';
 
 const navClass = ({ isActive }: { isActive: boolean }) =>
   `flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors ${
@@ -113,7 +113,9 @@ export function Layout() {
       </aside>
 
       <main className="min-w-0 px-4 py-6 md:px-10 md:py-8">
-        <Outlet />
+        <Suspense fallback={<Spinner label="Loading" />}>
+          <Outlet />
+        </Suspense>
       </main>
       <CommandPalette open={palette} onOpenChange={setPalette} />
       <ShortcutsDialog open={help} onOpenChange={setHelp} />
