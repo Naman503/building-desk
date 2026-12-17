@@ -12,6 +12,10 @@ COPY tsconfig.base.json ./
 COPY packages/shared packages/shared
 COPY apps/portal apps/portal
 RUN pnpm --filter @building-desk/portal build
+# Compressed once here at the highest level, so nginx serves the stored .gz instead of
+# compressing the same files for every visitor.
+RUN find apps/portal/dist -type f \( -name '*.js' -o -name '*.css' -o -name '*.svg' -o -name '*.html' \) \
+      -size +1k -exec gzip -9 -k {} \;
 
 FROM nginx:1.30-alpine
 COPY apps/portal/nginx.conf /etc/nginx/conf.d/default.conf
