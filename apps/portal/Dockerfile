@@ -18,7 +18,9 @@ RUN find apps/portal/dist -type f \( -name '*.js' -o -name '*.css' -o -name '*.s
       -size +1k -exec gzip -9 -k {} \;
 
 FROM nginx:1.30-alpine
-COPY apps/portal/nginx.conf /etc/nginx/conf.d/default.conf
+# A template: nginx's entrypoint fills in ${API_UPSTREAM} (only variables that are set).
+COPY apps/portal/nginx.conf /etc/nginx/templates/default.conf.template
+ENV API_UPSTREAM=api:3000
 COPY --from=build /repo/apps/portal/dist /usr/share/nginx/html
 EXPOSE 80
 HEALTHCHECK --interval=10s --timeout=3s --retries=5 CMD wget -qO- http://127.0.0.1/healthz || exit 1
