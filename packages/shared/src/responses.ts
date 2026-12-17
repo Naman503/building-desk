@@ -77,7 +77,8 @@ export const requestDetailSchema = requestSummarySchema
     canAddPhotos: z.boolean(),
     /** How the technician can get in, as the tenant said when reporting. */
     access: z.object({
-      entryAllowed: z.boolean(),
+      /** Null for requests reported before the app asked. */
+      entryAllowed: z.boolean().nullable(),
       bestTime: z.enum(BEST_TIMES).nullable(),
     }),
   })

@@ -205,7 +205,8 @@ export const maintenanceRequests = pgTable(
     urgency: urgencyEnum('urgency').notNull(),
     status: requestStatusEnum('status').notNull().default('open'),
     /** The tenant lets the technician in with the building key when they are out. */
-    entryAllowed: boolean('entry_allowed').notNull().default(false),
+    /** Null for requests reported before the app asked. */
+    entryAllowed: boolean('entry_allowed'),
     bestTime: bestTimeEnum('best_time'),
     duplicateOfId: uuid('duplicate_of_id'),
     /** Client-generated key so a retried create never makes a second request. */

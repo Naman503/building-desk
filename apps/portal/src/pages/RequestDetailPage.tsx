@@ -473,12 +473,14 @@ function TenantPanel({ request: r }: { request: RequestDetail }) {
       <p className="text-sm text-muted">
         {r.building.name}, unit {r.unit.label}
       </p>
-      <p className="mt-3 flex items-center gap-2 text-sm">
-        <KeyRound className="size-4 text-muted" aria-hidden />
-        {r.access.entryAllowed
-          ? 'OK to come in with the building key'
-          : 'Someone must be home to let you in'}
-      </p>
+      {r.access.entryAllowed !== null && (
+        <p className="mt-3 flex items-center gap-2 text-sm">
+          <KeyRound className="size-4 text-muted" aria-hidden />
+          {r.access.entryAllowed
+            ? 'OK to come in with the building key'
+            : 'Someone must be home to let you in'}
+        </p>
+      )}
       {r.access.bestTime && (
         <p className="mt-1 flex items-center gap-2 text-sm">
           <Clock className="size-4 text-muted" aria-hidden />

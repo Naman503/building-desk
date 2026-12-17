@@ -43,6 +43,13 @@
       "when": 1797509725506,
       "tag": "0005_access_and_building_style",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797515252946,
+      "tag": "0006_access_not_asked",
+      "breakpoints": true
     }
   ]
 }

@@ -12,6 +12,7 @@ import {
   type RequestEvent,
   type RequestStatus,
   type RequestSummary,
+  type UpdateRequestBody,
 } from '@building-desk/shared';
 import { and, asc, count, desc, eq, inArray, isNull, or, type SQL, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
@@ -346,7 +347,7 @@ export async function createRequest(
         title: body.title,
         description: body.description,
         location: body.location ?? null,
-        entryAllowed: body.entryAllowed ?? false,
+        entryAllowed: body.entryAllowed ?? null,
         bestTime: body.bestTime ?? null,
         category: body.category,
         urgency: body.urgency,
@@ -383,7 +384,7 @@ export async function updateRequest(
   db: Db,
   user: AuthUser,
   id: string,
-  changes: Partial<CreateRequestBody>,
+  changes: UpdateRequestBody,
 ) {
   await db.transaction(async (tx) => {
     const current = await loadVisible(tx, user, id);

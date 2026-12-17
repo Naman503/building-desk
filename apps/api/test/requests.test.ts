@@ -83,12 +83,12 @@ describe('access details', () => {
     expect(seen.json.access).toEqual({ entryAllowed: true, bestTime: 'afternoon' });
   });
 
-  it('defaults to no key entry and no preferred time, and rejects unknown times', async () => {
+  it('records "not asked" when no access details are given, and rejects unknown times', async () => {
     const { accessToken } = await loginAs(ctx.app, 'ana');
     const res = await api(ctx.app).post('/v1/requests', body, accessToken, {
       'idempotency-key': crypto.randomUUID(),
     });
-    expect(res.json.access).toEqual({ entryAllowed: false, bestTime: null });
+    expect(res.json.access).toEqual({ entryAllowed: null, bestTime: null });
     const bad = await api(ctx.app).post(
       '/v1/requests',
       { ...body, bestTime: 'midnight' },
@@ -109,6 +109,43 @@ describe('access details', () => {
       { 'idempotency-key': key },
     );
     expect(res.status).toBe(422);
+  });
+
+  it('shows the assigned technician how to get in', async () => {
+    const ana = await loginAs(ctx.app, 'ana');
+    const created = await api(ctx.app).post(
+      '/v1/requests',
+      { ...body, entryAllowed: true, bestTime: 'morning' },
+      ana.accessToken,
+      { 'idempotency-key': crypto.randomUUID() },
+    );
+    const maya = await loginAs(ctx.app, 'maya');
+    const tom = await loginAs(ctx.app, 'tom');
+    await api(ctx.app).post(
+      `/v1/requests/${created.json.id}/assign`,
+      { assigneeId: tom.user.id },
+      maya.accessToken,
+    );
+    const seen = await api(ctx.app).get(`/v1/requests/${created.json.id}`, tom.accessToken);
+    expect(seen.status).toBe(200);
+    expect(seen.json.access).toEqual({ entryAllowed: true, bestTime: 'morning' });
+  });
+
+  it('cannot be changed after reporting, by any role', async () => {
+    const ana = await loginAs(ctx.app, 'ana');
+    const created = await api(ctx.app).post('/v1/requests', body, ana.accessToken, {
+      'idempotency-key': crypto.randomUUID(),
+    });
+    const maya = await loginAs(ctx.app, 'maya');
+    for (const token of [ana.accessToken, maya.accessToken]) {
+      await api(ctx.app).patch(
+        `/v1/requests/${created.json.id}`,
+        { title: 'Kitchen tap drips', entryAllowed: true, bestTime: 'evening' },
+        token,
+      );
+    }
+    const after = await api(ctx.app).get(`/v1/requests/${created.json.id}`, ana.accessToken);
+    expect(after.json.access).toEqual({ entryAllowed: null, bestTime: null });
   });
 });
 

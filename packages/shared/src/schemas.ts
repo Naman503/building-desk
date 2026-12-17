@@ -85,7 +85,11 @@ export const createRequestBodySchema = z.object({
 });
 export type CreateRequestBody = z.infer<typeof createRequestBodySchema>;
 
-export const updateRequestBodySchema = createRequestBodySchema.partial();
+/** Access details are given once, when reporting; edits cover the report itself. */
+export const updateRequestBodySchema = createRequestBodySchema
+  .omit({ entryAllowed: true, bestTime: true })
+  .partial();
+export type UpdateRequestBody = z.infer<typeof updateRequestBodySchema>;
 
 export const listRequestsQuerySchema = z.object({
   status: z

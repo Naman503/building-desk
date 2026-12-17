@@ -54,7 +54,7 @@ function detail(overrides: Record<string, unknown> = {}) {
       },
     ],
     canAddPhotos: true,
-    access: { entryAllowed: false, bestTime: null },
+    access: { entryAllowed: null, bestTime: null },
     ...overrides,
   };
 }
@@ -90,6 +90,13 @@ describe('RequestDetailPage access', () => {
     renderPage();
     expect(await screen.findByText('OK to come in with the building key')).toBeInTheDocument();
     expect(screen.getByText('Best time: Afternoon')).toBeInTheDocument();
+  });
+
+  it('says nothing about access for requests reported before the app asked', async () => {
+    fetchMock.mockImplementation(async () => json(200, detail()));
+    renderPage();
+    expect(await screen.findByText('Ben')).toBeInTheDocument();
+    expect(screen.queryByText(/building key|let you in/)).not.toBeInTheDocument();
   });
 });
 
