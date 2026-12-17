@@ -19,13 +19,15 @@ import {
   TriangleAlert,
   X,
 } from 'lucide-react-native';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
   RefreshControl,
   ScrollView,
+  type ScrollViewInstance,
   TextInput,
+  type TextInputInstance,
   View,
 } from 'react-native';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
@@ -49,6 +51,7 @@ import {
 } from '../../../components/ui';
 import { ApiError } from '../../../lib/api';
 import { timeAgo } from '../../../lib/format';
+import { flagFromParam } from '../../../lib/params';
 import { useComment, useRequest, useTransition } from '../../../lib/queries';
 import { tenantStatusText, type as typeStyles, useTheme } from '../../../lib/theme';
 
@@ -221,10 +224,30 @@ function Actions({ request }: { request: RequestDetail }) {
   );
 }
 
-/** A message box with a round send button, like a chat. */
-function Composer({ id }: { id: string }) {
+/** Messages tenants send most, one tap to put in the box (they can still edit before sending). */
+const QUICK_REPLIES = [
+  'I’m home all afternoon',
+  'Please call before you come',
+  'The key is with the concierge',
+  'Any update?',
+];
+
+/** A message box with a round send button, like a chat, and quick replies above it. */
+function Composer({
+  id,
+  autoFocus,
+  onScrollToEnd,
+}: {
+  id: string;
+  autoFocus?: boolean;
+  /** Brings the box into view above the keyboard. */
+  onScrollToEnd?: () => void;
+}) {
   const theme = useTheme();
   const { c } = theme;
+  const input = useRef<TextInputInstance>(null);
+  const scrollTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(scrollTimer.current), []);
   const [body, setBody] = useState('');
   const comment = useComment(id);
   const canSend = body.trim().length > 0 && !comment.isPending;
@@ -235,6 +258,42 @@ function Composer({ id }: { id: string }) {
   };
   return (
     <View style={{ gap: 6 }}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ gap: 8, paddingRight: 20 }}
+        style={{ marginRight: -20, marginBottom: 4 }}
+        accessibilityLabel="Quick replies"
+      >
+        {QUICK_REPLIES.map((reply) => (
+          <PressableScale
+            key={reply}
+            haptic
+            onPress={() => {
+              // Added to what is already typed, never in place of it.
+              setBody((b) => (b.trim() ? `${b.trimEnd()} ${reply}` : reply));
+              input.current?.focus();
+            }}
+            accessibilityRole="button"
+            accessibilityLabel={reply}
+            accessibilityHint="Puts this message in the box, ready to send"
+            style={{
+              height: 36,
+              paddingHorizontal: 14,
+              borderRadius: 18,
+              justifyContent: 'center',
+              backgroundColor: c.panel,
+              borderWidth: 1,
+              borderColor: c.brandSoft,
+            }}
+          >
+            <T v="label" color="brandText">
+              {reply}
+            </T>
+          </PressableScale>
+        ))}
+      </ScrollView>
       <View
         style={{
           flexDirection: 'row',
@@ -249,6 +308,12 @@ function Composer({ id }: { id: string }) {
         }}
       >
         <TextInput
+          ref={input}
+          autoFocus={autoFocus}
+          onFocus={() => {
+            clearTimeout(scrollTimer.current);
+            scrollTimer.current = setTimeout(() => onScrollToEnd?.(), 250);
+          }}
           value={body}
           onChangeText={setBody}
           multiline
@@ -328,7 +393,9 @@ function DetailSkeleton() {
 }
 
 export default function RequestDetailScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  // compose=1 (from Quick find's "Message …") opens with the message box ready.
+  const { id, compose } = useLocalSearchParams<{ id: string; compose?: string }>();
+  const scroll = useRef<ScrollViewInstance>(null);
   const theme = useTheme();
   // The id comes from the route, which a deep link controls: only a UUID reaches the API.
   const validId = z.uuid().safeParse(id).success;
@@ -362,6 +429,7 @@ export default function RequestDetailScreen() {
     <>
       <Stack.Screen options={{ title: r.ref }} />
       <ScrollView
+        ref={scroll}
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={{ padding: 20, gap: 20, paddingBottom: 48 }}
         keyboardShouldPersistTaps="handled"
@@ -430,7 +498,13 @@ export default function RequestDetailScreen() {
         <View style={{ gap: 14 }}>
           <SectionTitle title="Messages and updates" />
           <History events={r.events} />
-          {isOpen ? <Composer id={r.id} /> : null}
+          {isOpen ? (
+            <Composer
+              id={r.id}
+              autoFocus={flagFromParam(compose)}
+              onScrollToEnd={() => scroll.current?.scrollToEnd({ animated: true })}
+            />
+          ) : null}
         </View>
       </ScrollView>
     </>
