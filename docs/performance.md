@@ -35,17 +35,24 @@ phones, browsers ──► gateway (nginx) ──► API instance × N ──►
 - **Gateway** (`gateway/nginx.conf`, `docker-compose.scale.yml`): sends each request to
   the instance with the fewest open requests, keeps connections to the instances open,
   finds instances through Docker DNS (a new one gets traffic within seconds), tries a read
-  on another instance if one fails, rate-limits floods per session (per IP before sign-in),
-  keeps live-update streams unbuffered, and accepts 8 MB bodies only on the upload route.
+  on another instance if one fails, rate-limits floods per client IP (300 requests/s,
+  generous for phones sharing a carrier IP; the API keeps tighter per-user limits), keeps
+  live-update streams unbuffered, and accepts 8 MB bodies only on the upload route. The
+  portal's API calls go through it too, on an internal listener that keeps the browser's
+  address as the client IP.
   In production a managed load balancer (AWS ALB, Cloud Run, a Kubernetes ingress) takes
   this role with the same rules.
 - **Start-up**: migrations and the demo seed take a Postgres advisory lock, so instances
   starting together do not race.
 - **Photo queue**: uploads check only the image header while the tenant waits, store the
-  original privately and return at once with the photo "processing". Workers claim jobs
-  with `FOR UPDATE SKIP LOCKED`, so any number can run, none takes the same photo, and a
-  worker that dies hands its job back. Workers run inside the API by default (one command
-  for development) or as their own processes (`PHOTO_WORKER=off` plus `src/worker.ts`).
+  original privately and return at once with the photo "processing". Workers claim a job in
+  a short transaction (`FOR UPDATE SKIP LOCKED`, so any number can run and none takes the
+  same photo) that leases it for 5 minutes, and do the slow work outside any transaction.
+  A worker that dies loses its lease and another takes the job; a failed attempt is retried
+  after 15 s, doubling up to 30 minutes, and the photo is removed after 8 attempts. An hourly
+  sweep deletes private originals left behind by a crash. Workers run inside the API by
+  default (one command for development) or as their own processes (`PHOTO_WORKER=off` plus
+  `src/worker.ts`, which need S3 and refuse to start without it).
   The portal and app show a "Preparing…" tile until the photo is ready.
 
 ## Measurements
