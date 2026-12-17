@@ -12,6 +12,9 @@ apps/mobile/android/
 web-build/
 
 # Test output
+load/.tokens.json
+load/results/
+load/photo.jpg
 playwright-report/
 test-results/
 .maestro-output/
