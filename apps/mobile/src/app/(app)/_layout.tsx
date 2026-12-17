@@ -30,6 +30,7 @@ export default function SignedInLayout() {
         }}
       />
       <Stack.Screen name="profile" options={{ title: 'Account' }} />
+      <Stack.Screen name="find" options={{ headerShown: false, animation: 'fade' }} />
     </Stack>
   );
 }
