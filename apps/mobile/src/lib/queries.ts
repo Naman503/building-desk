@@ -30,6 +30,13 @@ export function useMyRequests(scope: 'active' | 'all') {
   });
 }
 
+/** Repairs the team marked fixed, waiting for the tenant to confirm or reopen. */
+export const useAwaitingConfirmation = () =>
+  useQuery({
+    queryKey: [...keys.list('active').slice(0, 2), 'resolved'] as const,
+    queryFn: () => api<RequestList>('/requests?status=resolved&limit=5'),
+  });
+
 export const useRequest = (id: string, enabled = true) =>
   useQuery({
     queryKey: keys.detail(id),

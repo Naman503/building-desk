@@ -1,17 +1,14 @@
-import {
-  ACTIVE_STATUSES,
-  CATEGORY_LABELS,
-  categoryTone,
-  type RequestSummary,
-} from '@building-desk/shared';
+import { CATEGORY_LABELS, categoryTone, type RequestSummary } from '@building-desk/shared';
 import { useRouter } from 'expo-router';
-import { CloudUpload, House, Plus, SearchX, TriangleAlert } from 'lucide-react-native';
+import { CloudUpload, House, Plus, Search, SearchX, TriangleAlert } from 'lucide-react-native';
 import { useState } from 'react';
 import { FlatList, RefreshControl, View } from 'react-native';
 import Animated, { FadeInDown, LinearTransition } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ConfirmFixCard } from '../../components/ConfirmFixCard';
 import { HeroCard } from '../../components/HeroCard';
 import { categoryIcon } from '../../components/icons';
+import { QuickReport } from '../../components/QuickReport';
 import {
   Avatar,
   Button,
@@ -28,17 +25,16 @@ import {
 } from '../../components/ui';
 import { useUser } from '../../lib/auth';
 import { timeAgo } from '../../lib/format';
+import { homeSections } from '../../lib/home';
 import { useOutbox } from '../../lib/offline';
 import type { OutboxItem } from '../../lib/outbox';
-import { useMyRequests } from '../../lib/queries';
+import { useAwaitingConfirmation, useMyRequests } from '../../lib/queries';
 import { elevation, useTheme } from '../../lib/theme';
 
 const SCOPES = [
   { key: 'active', label: 'Active' },
   { key: 'all', label: 'All requests' },
 ] as const;
-
-const isActive = (r: RequestSummary) => (ACTIVE_STATUSES as readonly string[]).includes(r.status);
 
 function greeting(now = new Date()) {
   const h = now.getHours();
@@ -167,10 +163,9 @@ export default function MyRequestsScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const outbox = useOutbox();
-  const items = query.data?.pages.flatMap((p) => p.items) ?? [];
-  // The most recently updated request that is still moving gets the big card.
-  const hero = items[0] && isActive(items[0]) ? items[0] : null;
-  const rest = hero ? items.slice(1) : items;
+  const awaiting = useAwaitingConfirmation();
+  const toConfirm = awaiting.data?.items ?? [];
+  const { hero, rest } = homeSections(query.data?.pages.flatMap((p) => p.items) ?? [], toConfirm);
   const firstName = user.name.split(' ')[0] ?? user.name;
 
   return (
@@ -191,7 +186,7 @@ export default function MyRequestsScreen() {
         refreshControl={
           <RefreshControl
             refreshing={query.isRefetching}
-            onRefresh={() => void query.refetch()}
+            onRefresh={() => void Promise.all([query.refetch(), awaiting.refetch()])}
             tintColor={theme.c.brand}
           />
         }
@@ -216,18 +211,46 @@ export default function MyRequestsScreen() {
                 <Avatar name={user.name} size={44} tone="brand" />
               </PressableScale>
             </View>
-            {query.isError && items.length > 0 ? (
+            <PressableScale
+              scaleTo={0.98}
+              onPress={() => router.push('/find')}
+              accessibilityRole="button"
+              accessibilityHint="Opens search for your requests and common problems"
+              accessibilityLabel="Search requests, actions or describe a new problem"
+              style={[
+                {
+                  height: 52,
+                  borderRadius: 18,
+                  backgroundColor: theme.c.panel,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 10,
+                  paddingHorizontal: 14,
+                },
+                elevation(theme),
+              ]}
+            >
+              <Search size={20} color={theme.c.brandText} />
+              <T color="muted" style={{ flex: 1 }} numberOfLines={1}>
+                Search or describe a problem
+              </T>
+            </PressableScale>
+            {query.isError && (hero !== null || rest.length > 0) ? (
               <StaleNotice onRetry={() => void query.refetch()} />
             ) : null}
             {outbox.items.map((item) => (
               <OutboxRow key={item.key} item={item} outbox={outbox} />
+            ))}
+            {toConfirm.map((r) => (
+              <ConfirmFixCard key={r.id} request={r} />
             ))}
             {hero ? (
               <Animated.View entering={FadeInDown.springify()}>
                 <HeroCard request={hero} />
               </Animated.View>
             ) : null}
-            {items.length > 0 || scope === 'all' ? (
+            {query.isPending ? null : <QuickReport />}
+            {hero !== null || rest.length > 0 || scope === 'all' ? (
               <Segmented options={SCOPES} value={scope} onChange={setScope} />
             ) : null}
           </Animated.View>
@@ -245,7 +268,8 @@ export default function MyRequestsScreen() {
                 <Button title="Try again" variant="secondary" onPress={() => query.refetch()} />
               }
             />
-          ) : hero || outbox.items.length > 0 ? undefined : scope === 'active' ? (
+          ) : hero || outbox.items.length > 0 || toConfirm.length > 0 ? undefined : scope ===
+            'active' ? (
             <CenterMessage
               icon={House}
               tone="ok"
@@ -265,18 +289,7 @@ export default function MyRequestsScreen() {
         }
       />
       <View style={{ position: 'absolute', left: 18, right: 18, bottom: insets.bottom + 12 }}>
-        <Button
-          title="Report a problem"
-          variant="ink"
-          icon={Plus}
-          onPress={() => router.push('/new')}
-          style={{
-            shadowColor: '#000',
-            shadowOpacity: 0.3,
-            shadowRadius: 18,
-            shadowOffset: { width: 0, height: 10 },
-          }}
-        />
+        <Button title="Report a problem" icon={Plus} onPress={() => router.push('/new')} />
       </View>
     </View>
   );
