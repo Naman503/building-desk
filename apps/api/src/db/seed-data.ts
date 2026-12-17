@@ -41,6 +41,7 @@ const TABLES = [
   'users',
   'units',
   'buildings',
+  'rate_limits',
 ];
 
 export async function resetDatabase(db: Db) {

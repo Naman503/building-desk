@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import type { Context, MiddlewareHandler } from 'hono';
 import type { Db } from '../db/client';
@@ -73,6 +74,13 @@ export class PostgresLimitStore implements LimitStore {
   }
 }
 
+/**
+ * The key as stored: hashed, because keys can contain email addresses and IPs and the store
+ * is a database table. The limiter's name stays readable for debugging.
+ */
+export const storedKey = (name: string, key: string) =>
+  `${name}:${createHash('sha256').update(key).digest('base64url')}`;
+
 /** A named limit: so many hits per window, per key. The store comes from the app's deps. */
 export class RateLimiter {
   constructor(
@@ -82,11 +90,11 @@ export class RateLimiter {
   ) {}
 
   hit(c: Context<AppEnv>, key: string) {
-    return c.get('deps').limits.hit(`${this.name}:${key}`, this.limit, this.windowMs);
+    return c.get('deps').limits.hit(storedKey(this.name, key), this.limit, this.windowMs);
   }
 
   reset(c: Context<AppEnv>, key: string) {
-    return c.get('deps').limits.reset(`${this.name}:${key}`);
+    return c.get('deps').limits.reset(storedKey(this.name, key));
   }
 }
 

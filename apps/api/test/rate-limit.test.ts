@@ -1,6 +1,8 @@
+import { sql } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
+import { createApp } from '../src/app';
 import { MemoryLimitStore, PostgresLimitStore } from '../src/lib/rate-limit';
-import { setupTestApp } from './helpers';
+import { api, setupTestApp } from './helpers';
 
 const ctx = setupTestApp();
 const key = () => `test:${crypto.randomUUID()}`;
@@ -39,6 +41,29 @@ describe('shared rate limits in Postgres', () => {
     await store.hit(k, 1, 60_000);
     await store.reset(k);
     expect(await store.hit(k, 1, 60_000)).toBeNull();
+  });
+
+  it('stores no email addresses: keys are hashed', async () => {
+    const { db, env, logger, realtime, photos } = ctx;
+    const app = createApp({
+      db,
+      env,
+      logger,
+      realtime,
+      photos,
+      limits: new PostgresLimitStore(db),
+    });
+    await api(app).post('/v1/auth/login', {
+      email: 'someone.unknown@example.com',
+      password: 'not the password',
+      client: 'mobile',
+    });
+    const rows = await ctx.db.execute<{ key: string }>(sql`select key from rate_limits`);
+    expect(rows.rows.length).toBeGreaterThan(0);
+    for (const { key } of rows.rows) {
+      expect(key).not.toContain('example.com');
+      expect(key).toMatch(/^[a-z-]+:[A-Za-z0-9_-]{43}$/);
+    }
   });
 
   it('keeps the same rules in memory for tests and a single instance', async () => {
