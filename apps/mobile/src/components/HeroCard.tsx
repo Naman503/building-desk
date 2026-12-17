@@ -11,8 +11,9 @@ import { useUser } from '../lib/auth';
 import { repairStage } from '../lib/building';
 import { elevation, tenantStatusText, useTheme } from '../lib/theme';
 import { Building3D } from './Building3D';
+import { DrawnAvatar } from './Drawings';
 import { TrackerBar } from './Tracker';
-import { Avatar, Badge, PressableScale, T } from './ui';
+import { Badge, PressableScale, T } from './ui';
 
 /**
  * The request that is moving, at the top of the home screen: the tenant's building with their
@@ -73,7 +74,7 @@ export function HeroCard({ request: r }: { request: RequestSummary }) {
               backgroundColor: theme.c.paper,
             }}
           >
-            <Avatar name={r.assignee.name} size={36} tone="brand" />
+            <DrawnAvatar name={r.assignee.name} size={36} technician />
             <View style={{ flex: 1 }}>
               <T v="label">{r.assignee.name}</T>
               <T v="caption" color="muted">

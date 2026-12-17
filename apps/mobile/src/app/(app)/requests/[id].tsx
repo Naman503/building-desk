@@ -15,7 +15,6 @@ import {
   Clock,
   MapPin,
   RotateCcw,
-  SearchX,
   TriangleAlert,
   X,
 } from 'lucide-react-native';
@@ -32,11 +31,11 @@ import {
 } from 'react-native';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import { z } from 'zod';
+import { DrawnAvatar, Spot, Technician } from '../../../components/Drawings';
 import { categoryIcon, type IconComponent, icons } from '../../../components/icons';
 import { Photos } from '../../../components/Photos';
 import { TrackerSteps } from '../../../components/Tracker';
 import {
-  Avatar,
   Button,
   Card,
   CenterMessage,
@@ -411,7 +410,7 @@ export default function RequestDetailScreen() {
 
   const notFound = (
     <CenterMessage
-      icon={SearchX}
+      picture={<Spot kind="search" />}
       title="Request not found"
       body="It may have been removed, or it belongs to another account."
     />
@@ -481,13 +480,21 @@ export default function RequestDetailScreen() {
 
         {r.assignee && isOpen ? (
           <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-            <Avatar name={r.assignee.name} size={44} />
+            <DrawnAvatar name={r.assignee.name} size={44} technician />
             <View style={{ flex: 1 }}>
               <T v="bodyStrong">{r.assignee.name}</T>
               <T v="small" color="muted">
-                Your technician
+                {r.status === 'assigned'
+                  ? 'Your technician, on the way'
+                  : r.status === 'resolved'
+                    ? 'Your technician, done'
+                    : 'Your technician, at work'}
               </T>
             </View>
+            <Technician
+              pose={r.status === 'assigned' ? 'walk' : r.status === 'resolved' ? 'fixed' : 'work'}
+              height={76}
+            />
           </Card>
         ) : null}
 

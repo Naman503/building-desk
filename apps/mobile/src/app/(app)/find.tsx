@@ -5,6 +5,7 @@ import { type ReactNode, useState } from 'react';
 import { Pressable, ScrollView, TextInput, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Spot } from '../../components/Drawings';
 import { categoryIcon, type IconComponent } from '../../components/icons';
 import { Button, IconTile, PressableScale, StatusBadge, T } from '../../components/ui';
 import { useMyRequests } from '../../lib/queries';
@@ -347,6 +348,7 @@ export default function FindScreen() {
             ))
           ) : groups.emergency ? null : (
             <View style={{ alignItems: 'center', gap: 6, paddingVertical: 24 }}>
+              <Spot kind="search" width={128} />
               <T v="heading">Nothing matches “{q}”</T>
               <T color="muted" style={{ textAlign: 'center' }}>
                 Report it and the building team will sort out the details.

@@ -1,16 +1,16 @@
 import { CATEGORY_LABELS, categoryTone, type RequestSummary } from '@building-desk/shared';
 import { useRouter } from 'expo-router';
-import { CloudUpload, House, Plus, Search, SearchX, TriangleAlert } from 'lucide-react-native';
+import { Plus, Search, TriangleAlert } from 'lucide-react-native';
 import { useState } from 'react';
 import { FlatList, RefreshControl, View } from 'react-native';
 import Animated, { FadeInDown, LinearTransition } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ConfirmFixCard } from '../../components/ConfirmFixCard';
+import { DrawnAvatar, Spot } from '../../components/Drawings';
 import { HeroCard } from '../../components/HeroCard';
 import { categoryIcon } from '../../components/icons';
 import { QuickReport } from '../../components/QuickReport';
 import {
-  Avatar,
   Button,
   Card,
   CenterMessage,
@@ -91,7 +91,11 @@ function OutboxRow({ item, outbox }: { item: OutboxItem; outbox: ReturnType<type
         accessible
         accessibilityLabel={`${item.body.title}, ${failed ? 'could not be sent' : 'waiting to send'}`}
       >
-        <IconTile icon={failed ? TriangleAlert : CloudUpload} tone={failed ? 'alarm' : 'hold'} />
+        {failed ? (
+          <IconTile icon={TriangleAlert} tone="alarm" />
+        ) : (
+          <Spot kind="offline" width={64} />
+        )}
         <View style={{ flex: 1, gap: 3 }}>
           <T v="bodyStrong" numberOfLines={2}>
             {item.body.title}
@@ -208,7 +212,7 @@ export default function MyRequestsScreen() {
                 accessibilityLabel="Account"
                 hitSlop={8}
               >
-                <Avatar name={user.name} size={44} tone="brand" />
+                <DrawnAvatar name={user.name} size={44} />
               </PressableScale>
             </View>
             <PressableScale
@@ -271,14 +275,13 @@ export default function MyRequestsScreen() {
           ) : hero || outbox.items.length > 0 || toConfirm.length > 0 ? undefined : scope ===
             'active' ? (
             <CenterMessage
-              icon={House}
-              tone="ok"
+              picture={<Spot kind="fixed" />}
               title="All quiet at home"
               body="Nothing is waiting to be fixed. If something breaks, report it and the building team will pick it up."
             />
           ) : (
             <CenterMessage
-              icon={SearchX}
+              picture={<Spot kind="search" />}
               title="No requests yet"
               body="Requests you report are kept here, including the ones that are fixed."
             />

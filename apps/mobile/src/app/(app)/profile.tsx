@@ -2,7 +2,8 @@ import Constants from 'expo-constants';
 import { Building2, LogOut, Mail, Moon } from 'lucide-react-native';
 import { type ReactNode, useState } from 'react';
 import { Alert, ScrollView, View } from 'react-native';
-import { Avatar, Button, Card, IconTile, T } from '../../components/ui';
+import { DrawnAvatar } from '../../components/Drawings';
+import { Button, Card, IconTile, T } from '../../components/ui';
 import { useAuth, useUser } from '../../lib/auth';
 import { useOutbox } from '../../lib/offline';
 import { useTheme } from '../../lib/theme';
@@ -53,7 +54,7 @@ export default function ProfileScreen() {
       contentContainerStyle={{ padding: 20, gap: 20 }}
     >
       <View style={{ alignItems: 'center', gap: 10, paddingVertical: 12 }}>
-        <Avatar name={user.name} size={84} tone="brand" />
+        <DrawnAvatar name={user.name} size={84} />
         <T v="title" accessibilityRole="header">
           {user.name}
         </T>

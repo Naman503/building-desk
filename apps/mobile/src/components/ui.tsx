@@ -322,12 +322,15 @@ export function Chip({
 /** A full-area message: empty lists, errors, not found. */
 export function CenterMessage({
   icon,
+  picture,
   tone = 'neutral',
   title,
   body,
   action,
 }: {
   icon?: IconComponent;
+  /** A drawing shown in place of the icon. */
+  picture?: ReactNode;
   tone?: Tone;
   title: string;
   body?: string;
@@ -335,7 +338,9 @@ export function CenterMessage({
 }) {
   return (
     <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32, gap: 10 }}>
-      {icon ? (
+      {picture ? (
+        <View style={{ marginBottom: 6 }}>{picture}</View>
+      ) : icon ? (
         <View style={{ marginBottom: 6 }}>
           <IconTile icon={icon} tone={tone} size={64} />
         </View>
@@ -598,43 +603,6 @@ export function SectionTitle({ title, right }: { title: string; right?: ReactNod
         {title}
       </T>
       {right}
-    </View>
-  );
-}
-
-/** Initials in a coloured circle, for people. */
-export function Avatar({
-  name,
-  size = 36,
-  tone = 'glow',
-}: {
-  name: string;
-  size?: number;
-  tone?: Tone;
-}) {
-  const t = useTheme().tone(tone);
-  const initials = name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0]?.toUpperCase())
-    .join('');
-  return (
-    <View
-      style={{
-        width: size,
-        height: size,
-        borderRadius: size / 2,
-        backgroundColor: t.soft,
-        alignItems: 'center',
-        justifyContent: 'center',
-      }}
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-    >
-      <T v="label" color={t.text} style={{ fontSize: size * 0.38, lineHeight: size * 0.5 }}>
-        {initials}
-      </T>
     </View>
   );
 }
