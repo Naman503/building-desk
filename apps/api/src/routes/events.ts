@@ -1,7 +1,6 @@
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi';
 import { streamSSE } from 'hono/streaming';
 import { requireAuth } from '../auth/middleware';
-import { isFamilyActive } from '../auth/tokens';
 import { loadAuthUser } from '../auth/users';
 import { HttpError, problemResponses } from '../lib/problem';
 import { canSee, type HubMessage } from '../realtime/hub';
@@ -109,18 +108,14 @@ export function eventRoutes() {
           if (!open || Date.now() >= closeAt) break;
           // Sign-out, a disabled account or changed buildings take effect on the next ping.
           let fresh: Awaited<ReturnType<typeof loadAuthUser>>;
-          let active: boolean;
           try {
-            [fresh, active] = await Promise.all([
-              loadAuthUser(db, user.id),
-              isFamilyActive(db, session.familyId),
-            ]);
+            fresh = await loadAuthUser(db, user.id, session.familyId);
           } catch (err) {
             // Database errors can carry query parameters; log only what identifies them.
             logger.warn({ error: (err as Error).name }, 'Live stream session check failed');
             break;
           }
-          if (!fresh || !active) {
+          if (!fresh) {
             await send('session_ended', {});
             break;
           }

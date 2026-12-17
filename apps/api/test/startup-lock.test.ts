@@ -22,8 +22,10 @@ describe('start-up lock', () => {
     ]);
     expect(results).toEqual(['a', 'b']);
     // Never interleaved: each task ends before the next one starts.
-    expect(log[1]).toBe(`${log[0].split(' ')[0]} end`);
-    expect(log[3]).toBe(`${log[2].split(' ')[0]} end`);
+    const who = log.map((line) => line.split(' ')[0]);
+    expect(log.map((line) => line.split(' ')[1])).toEqual(['start', 'end', 'start', 'end']);
+    expect(who[0]).toBe(who[1]);
+    expect(who[2]).toBe(who[3]);
   });
 
   it('releases the lock when the work fails', async () => {

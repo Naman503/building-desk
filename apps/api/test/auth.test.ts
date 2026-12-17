@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { SignJWT } from 'jose';
 import { describe, expect, it } from 'vitest';
+import { signAccessToken } from '../src/auth/tokens';
 import { DEMO_INVITE, DEMO_PASSWORD, DEMO_USERS } from '../src/db/seed-data';
 import { api, loginAs, setupTestApp, TEST_ORIGIN } from './helpers';
 
@@ -115,6 +116,48 @@ describe('access tokens', () => {
     const me = await api(ctx.app).get('/v1/auth/me', accessToken);
     expect(me.status).toBe(401);
     expect(me.json.code).toBe('session_ended');
+  });
+
+  it('stops working as soon as the account is disabled', async () => {
+    const { accessToken, user } = await loginAs(ctx.app, 'ana');
+    await ctx.db.execute(sql`update users set status = 'disabled' where id = ${user.id}`);
+    const me = await api(ctx.app).get('/v1/auth/me', accessToken);
+    expect(me.status).toBe(401);
+    expect(me.json.code).toBe('session_ended');
+  });
+
+  it("refuses a token that names someone else's session", async () => {
+    const ana = await loginAs(ctx.app, 'ana');
+    const ben = await loginAs(ctx.app, 'ben');
+    const sessionOf = async (userId: string) =>
+      (
+        await ctx.db.execute<{ family_id: string }>(
+          sql`select family_id from refresh_tokens where user_id = ${userId} limit 1`,
+        )
+      ).rows[0]?.family_id ?? '';
+    const own = await signAccessToken(ctx.env, ben.user.id, await sessionOf(ben.user.id));
+    expect((await api(ctx.app).get('/v1/auth/me', own.token)).status).toBe(200);
+    const mixed = await signAccessToken(ctx.env, ben.user.id, await sessionOf(ana.user.id));
+    const res = await api(ctx.app).get('/v1/auth/me', mixed.token);
+    expect(res.status).toBe(401);
+    expect(res.json.code).toBe('session_ended');
+  });
+
+  it("loads each role's scope with the session: a tenant's unit, staff buildings", async () => {
+    const tenant = await api(ctx.app).get(
+      '/v1/auth/me',
+      (await loginAs(ctx.app, 'ana')).accessToken,
+    );
+    expect(tenant.json).toMatchObject({ role: 'tenant', unit: { label: '2A' } });
+    expect(tenant.json.buildingIds).toHaveLength(1);
+    for (const who of ['maya', 'tom'] as const) {
+      const staff = await api(ctx.app).get(
+        '/v1/auth/me',
+        (await loginAs(ctx.app, who)).accessToken,
+      );
+      expect(staff.json.unit, who).toBeNull();
+      expect(staff.json.buildingIds.length, who).toBeGreaterThan(0);
+    }
   });
 });
 

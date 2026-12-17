@@ -2,7 +2,7 @@ import type { Role } from '@building-desk/shared';
 import { createMiddleware } from 'hono/factory';
 import { forbidden, unauthorized } from '../lib/problem';
 import type { AppEnv } from '../types';
-import { isFamilyActive, verifyAccessToken } from './tokens';
+import { verifyAccessToken } from './tokens';
 import { loadAuthUser } from './users';
 
 /**
@@ -16,11 +16,8 @@ export const requireAuth = createMiddleware<AppEnv>(async (c, next) => {
 
   const { db, env } = c.get('deps');
   const claims = await verifyAccessToken(env, token);
-  const [user, sessionActive] = await Promise.all([
-    loadAuthUser(db, claims.sub),
-    isFamilyActive(db, claims.sid),
-  ]);
-  if (!user || !sessionActive) throw unauthorized('session_ended', 'Session ended');
+  const user = await loadAuthUser(db, claims.sub, claims.sid);
+  if (!user) throw unauthorized('session_ended', 'Session ended');
 
   c.set('user', user);
   c.set('session', { familyId: claims.sid, expiresAt: claims.exp * 1000 });

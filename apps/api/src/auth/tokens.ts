@@ -123,12 +123,3 @@ export async function revokeFamily(db: Db, familyId: string) {
     .set({ revokedAt: new Date() })
     .where(and(eq(refreshTokens.familyId, familyId), isNull(refreshTokens.revokedAt)));
 }
-
-/** True while the session behind an access token has not been signed out or revoked. */
-export async function isFamilyActive(db: Db, familyId: string) {
-  const live = await db.query.refreshTokens.findFirst({
-    columns: { id: true },
-    where: and(eq(refreshTokens.familyId, familyId), isNull(refreshTokens.revokedAt)),
-  });
-  return Boolean(live);
-}
