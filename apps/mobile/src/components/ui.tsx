@@ -11,7 +11,7 @@ import {
 import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
 import { TriangleAlert, WifiOff } from 'lucide-react-native';
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, type Ref, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -19,6 +19,7 @@ import {
   type StyleProp,
   Text,
   TextInput,
+  type TextInputInstance,
   type TextInputProps,
   type TextProps,
   View,
@@ -275,6 +276,49 @@ export function Card({ style, children }: { style?: StyleProp<ViewStyle>; childr
   );
 }
 
+/** A small toggle pill: a tap-to-add phrase, a room, a time of day. */
+export function Chip({
+  label,
+  selected,
+  onPress,
+  icon: Icon,
+  disabled,
+}: {
+  label: string;
+  selected: boolean;
+  onPress: () => void;
+  icon?: IconComponent;
+  disabled?: boolean;
+}) {
+  const { c } = useTheme();
+  return (
+    <PressableScale
+      onPress={onPress}
+      disabled={disabled}
+      haptic
+      accessibilityRole="checkbox"
+      accessibilityLabel={label}
+      accessibilityState={{ checked: selected, disabled }}
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        minHeight: 40,
+        paddingHorizontal: 14,
+        borderRadius: 999,
+        borderWidth: selected ? 1.5 : 1,
+        borderColor: selected ? c.brand : c.line,
+        backgroundColor: selected ? c.brandSoft : c.panel,
+      }}
+    >
+      {Icon ? <Icon size={18} color={selected ? c.brandText : c.muted} /> : null}
+      <T v="label" color={selected ? c.brandText : 'ink'}>
+        {label}
+      </T>
+    </PressableScale>
+  );
+}
+
 /** A full-area message: empty lists, errors, not found. */
 export function CenterMessage({
   icon,
@@ -406,8 +450,17 @@ export function TextField({
   multiline,
   onFocus,
   onBlur,
+  inputRef,
+  footer,
   ...rest
-}: TextInputProps & { label: string; error?: string; hint?: string }) {
+}: TextInputProps & {
+  label: string;
+  error?: string;
+  hint?: string;
+  inputRef?: Ref<TextInputInstance>;
+  /** Shown inside the field's box, under the text: a counter or a small action. */
+  footer?: ReactNode;
+}) {
   const theme = useTheme();
   const { c } = theme;
   const [focused, setFocused] = useState(false);
@@ -428,6 +481,7 @@ export function TextField({
         }}
       >
         <TextInput
+          ref={inputRef}
           placeholderTextColor={c.faint}
           selectionColor={c.brand}
           keyboardAppearance={theme.dark ? 'dark' : 'light'}
@@ -454,6 +508,7 @@ export function TextField({
           ]}
           {...rest}
         />
+        {footer ? <View style={{ paddingHorizontal: 12, paddingBottom: 12 }}>{footer}</View> : null}
       </View>
       {error ? (
         <T v="small" color={theme.tone('alarm').text}>

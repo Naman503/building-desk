@@ -1,4 +1,7 @@
 import {
+  BEST_TIME_LABELS,
+  BEST_TIMES,
+  type BestTime,
   CATEGORIES,
   CATEGORY_LABELS,
   type Category,
@@ -14,9 +17,17 @@ import * as Crypto from 'expo-crypto';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { Camera, Send, X } from 'lucide-react-native';
+import { Plus, Send, X } from 'lucide-react-native';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Alert,
+  Pressable,
+  ScrollView,
+  Switch,
+  type TextInputInstance,
+  View,
+} from 'react-native';
 import Animated, {
   FadeIn,
   FadeOut,
@@ -25,10 +36,11 @@ import Animated, {
   useAnimatedStyle,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { categoryIcon } from '../../components/icons';
+import { categoryIcon, type IconComponent, icons } from '../../components/icons';
 import { ProblemHelp } from '../../components/ProblemHelp';
-import { Button, FormError, PressableScale, T, TextField } from '../../components/ui';
+import { Button, Chip, FormError, PressableScale, T, TextField } from '../../components/ui';
 import { ApiError } from '../../lib/api';
+import { detailChips, hasDetail, ROOMS, roomFor, toggleDetail } from '../../lib/details';
 import { reportSkippedPhotos, useOutbox } from '../../lib/offline';
 import { type OutboxPhoto, PhotosNotSent } from '../../lib/outbox';
 import {
@@ -152,17 +164,139 @@ function UrgencyChip({
   );
 }
 
-function Group({ title, error, children }: { title: string; error?: string; children: ReactNode }) {
+function Group({
+  title,
+  error,
+  optional,
+  children,
+}: {
+  title: string;
+  error?: string;
+  optional?: boolean;
+  children: ReactNode;
+}) {
   const theme = useTheme();
   return (
     <View style={{ gap: 10 }}>
-      <T v="heading" accessibilityRole="header">
-        {title}
-      </T>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <T v="heading" accessibilityRole="header">
+          {title}
+        </T>
+        {optional ? (
+          <View
+            style={{
+              paddingHorizontal: 8,
+              paddingVertical: 2,
+              borderRadius: 999,
+              backgroundColor: theme.c.sunken,
+            }}
+          >
+            <T v="caption" color="muted">
+              Optional
+            </T>
+          </View>
+        ) : null}
+      </View>
       {children}
       {error ? (
         <T v="small" color={theme.tone('alarm').text}>
           {error}
+        </T>
+      ) : null}
+    </View>
+  );
+}
+
+/** One of the two big photo buttons: camera or library. */
+function PhotoSource({
+  icon: Icon,
+  label,
+  primary,
+  disabled,
+  onPress,
+}: {
+  icon: IconComponent;
+  label: string;
+  primary?: boolean;
+  disabled: boolean;
+  onPress: () => void;
+}) {
+  const { c } = useTheme();
+  return (
+    <PressableScale
+      onPress={onPress}
+      disabled={disabled}
+      haptic
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+      style={{
+        flex: 1,
+        minHeight: 76,
+        borderRadius: 18,
+        borderWidth: 1.5,
+        borderColor: primary ? c.brand : c.line,
+        backgroundColor: primary ? c.brandSoft : c.panel,
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 6,
+        opacity: disabled ? 0.5 : 1,
+      }}
+    >
+      <Icon size={24} color={c.brandText} />
+      <T v="label" color={primary ? c.brandText : 'ink'}>
+        {label}
+      </T>
+    </PressableScale>
+  );
+}
+
+/** The line above Send that sums up the report: kind, urgency, room and photos. */
+function Summary({
+  category,
+  urgency,
+  location,
+  photoCount,
+}: {
+  category: Category | null;
+  urgency: Urgency;
+  location: string;
+  photoCount: number;
+}) {
+  const { c } = useTheme();
+  const room = roomFor(location);
+  const CategoryIcon = category ? categoryIcon[category] : null;
+  const RoomIcon = room ? icons[room.icon] : null;
+  const parts = [
+    category ? CATEGORY_LABELS[category] : 'Kind not chosen',
+    URGENCY_LABELS[urgency],
+    location.trim() || null,
+    photoCount > 0 ? `${photoCount} photo${photoCount === 1 ? '' : 's'}` : null,
+  ].filter(Boolean);
+  return (
+    <View
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 10 }}
+      accessible
+      accessibilityLabel={`Report: ${parts.join(', ')}`}
+    >
+      {CategoryIcon ? <CategoryIcon size={16} color={c.muted} /> : null}
+      <T v="small" color="muted" numberOfLines={1} style={{ flexShrink: 1 }}>
+        {parts[0]} · {parts[1]}
+      </T>
+      {location.trim() ? (
+        <>
+          <T v="small" color="muted">
+            ·
+          </T>
+          {RoomIcon ? <RoomIcon size={16} color={c.muted} /> : null}
+          <T v="small" color="muted" numberOfLines={1} style={{ flexShrink: 1 }}>
+            {location.trim()}
+          </T>
+        </>
+      ) : null}
+      {photoCount > 0 ? (
+        <T v="small" color="muted">
+          · {photoCount} photo{photoCount === 1 ? '' : 's'}
         </T>
       ) : null}
     </View>
@@ -233,13 +367,6 @@ export default function NewRequestScreen() {
       setPreparing(false);
     }
   }
-  function chooseSource() {
-    Alert.alert('Add a photo', undefined, [
-      { text: 'Take photo', onPress: () => void addPhotos('camera') },
-      { text: 'Choose from library', onPress: () => void addPhotos('library') },
-      { text: 'Cancel', style: 'cancel' },
-    ]);
-  }
   function removePhoto(uri: string) {
     setPhotos((current) => current.filter((p) => p.uri !== uri));
     draft.current.photoKeys.delete(uri);
@@ -251,6 +378,12 @@ export default function NewRequestScreen() {
   const [title, setTitle] = useState(() => titleFromParam(params.title));
   const [description, setDescription] = useState('');
   const [location, setLocation] = useState('');
+  // "Other" opens a text field for a place that is not one of the rooms.
+  const [otherRoom, setOtherRoom] = useState(false);
+  const [entryAllowed, setEntryAllowed] = useState(false);
+  const [bestTime, setBestTime] = useState<BestTime | null>(null);
+  const details = useRef<TextInputInstance>(null);
+  const [dictationHint, setDictationHint] = useState(false);
   const [category, setCategory] = useState<Category | null>(() =>
     categoryFromParam(params.category),
   );
@@ -298,6 +431,8 @@ export default function NewRequestScreen() {
       category: category ?? undefined,
       urgency,
       location: location.trim() || undefined,
+      entryAllowed: entryAllowed || undefined,
+      bestTime: bestTime ?? undefined,
     });
     if (!parsed.success) {
       const next: Partial<Record<Field, string>> = {};
@@ -479,103 +614,255 @@ export default function NewRequestScreen() {
           </Animated.View>
         </Group>
 
-        <Group title="Tell us more">
+        <Group title="Tell us more" error={errors.description}>
+          <T v="small" color="muted" style={{ marginTop: -4 }}>
+            Details help it get fixed on the first visit.
+          </T>
           <TextField
-            label="Details"
+            label="What is happening?"
+            inputRef={details}
             value={description}
             onChangeText={setDescription}
             multiline
             maxLength={2000}
             placeholder="When did it start? How bad is it? Anything the technician should know?"
-            error={errors.description}
-          />
-          <TextField
-            label="Where in your home? (optional)"
-            value={location}
-            onChangeText={setLocation}
-            maxLength={120}
-            placeholder="e.g. Kitchen, under the sink"
-          />
-        </Group>
-
-        <Group title={`Photos (${photos.length} of ${photoLimit})`}>
-          <Animated.View
-            layout={LinearTransition.springify()}
-            style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}
-          >
-            {photos.map((p, i) => (
-              <Animated.View
-                key={p.uri}
-                entering={FadeIn}
-                exiting={FadeOut}
-                layout={LinearTransition}
-              >
-                <Image
-                  source={{ uri: p.uri }}
-                  style={{ width: 84, height: 84, borderRadius: 18, backgroundColor: c.sunken }}
-                  contentFit="cover"
-                  accessibilityLabel={`Photo ${i + 1}`}
-                />
-                <Pressable
-                  onPress={() => removePhoto(p.uri)}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Remove photo ${i + 1}`}
-                  hitSlop={8}
-                  style={{
-                    position: 'absolute',
-                    top: -6,
-                    right: -6,
-                    width: 26,
-                    height: 26,
-                    borderRadius: 13,
-                    backgroundColor: c.ink,
-                    borderWidth: 2,
-                    borderColor: c.paper,
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}
-                >
-                  <X size={14} color={c.paper} strokeWidth={3} />
-                </Pressable>
-              </Animated.View>
-            ))}
-            {photos.length < photoLimit ? (
-              <PressableScale
-                onPress={chooseSource}
-                disabled={preparing}
-                accessibilityRole="button"
-                accessibilityLabel="Add a photo"
+            footer={
+              <View
                 style={{
-                  width: 84,
-                  height: 84,
-                  borderRadius: 18,
-                  borderWidth: 1.5,
-                  borderStyle: 'dashed',
-                  borderColor: c.brand,
+                  flexDirection: 'row',
                   alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 4,
-                  backgroundColor: c.brandSoft,
+                  justifyContent: 'space-between',
                 }}
               >
-                {preparing ? (
-                  <ActivityIndicator color={c.brand} />
-                ) : (
-                  <>
-                    <Camera size={22} color={c.brandText} />
-                    <T v="caption" color={c.brandText}>
-                      Add
-                    </T>
-                  </>
-                )}
-              </PressableScale>
-            ) : null}
-          </Animated.View>
-          <T v="small" color="muted">
-            A photo helps the technician bring the right parts. Location and camera details are
-            removed before anyone sees it.
+                <PressableScale
+                  onPress={() => {
+                    details.current?.focus();
+                    setDictationHint(true);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Speak instead"
+                  accessibilityHint="Opens the keyboard; use its microphone key to dictate"
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 6,
+                    paddingHorizontal: 12,
+                    paddingVertical: 8,
+                    borderRadius: 999,
+                    backgroundColor: c.brandSoft,
+                  }}
+                >
+                  <icons.mic size={18} color={c.brandText} />
+                  <T v="label" color={c.brandText}>
+                    Speak instead
+                  </T>
+                </PressableScale>
+                <T v="caption" color="muted">
+                  {description.length} / 2000
+                </T>
+              </View>
+            }
+          />
+          {dictationHint ? (
+            <Animated.View entering={FadeIn}>
+              <T v="small" color="muted">
+                Tap the microphone key on the keyboard and say what is wrong.
+              </T>
+            </Animated.View>
+          ) : null}
+          <T v="caption" color="muted">
+            Tap to add{category ? ` · picked for ${CATEGORY_LABELS[category].toLowerCase()}` : ''}
           </T>
+          <Animated.View
+            layout={LinearTransition}
+            style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}
+          >
+            {detailChips(category).map((phrase) => (
+              <Chip
+                key={phrase}
+                label={phrase}
+                selected={hasDetail(description, phrase)}
+                onPress={() => {
+                  setDescription((d) => toggleDetail(d, phrase).slice(0, 2000));
+                  setErrors((e) => ({ ...e, description: undefined }));
+                }}
+              />
+            ))}
+          </Animated.View>
         </Group>
+
+        <Group title="Where in your home?" optional error={errors.location}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            {ROOMS.map((room) => {
+              const selected = !otherRoom && roomFor(location)?.label === room.label;
+              return (
+                <Chip
+                  key={room.label}
+                  label={room.label}
+                  icon={icons[room.icon]}
+                  selected={selected}
+                  onPress={() => {
+                    setOtherRoom(false);
+                    setLocation(selected ? '' : room.label);
+                  }}
+                />
+              );
+            })}
+            <Chip
+              label="Other"
+              icon={Plus}
+              selected={otherRoom}
+              onPress={() => {
+                setOtherRoom((o) => !o);
+                setLocation('');
+              }}
+            />
+          </View>
+          {otherRoom ? (
+            <Animated.View entering={FadeIn}>
+              <TextField
+                label="Which place?"
+                value={location}
+                onChangeText={setLocation}
+                maxLength={120}
+                placeholder="e.g. Storage room, under the window"
+                autoFocus
+              />
+            </Animated.View>
+          ) : null}
+        </Group>
+
+        <Group title={`Photos · ${photos.length} of ${photoLimit}`}>
+          {photos.length < photoLimit ? (
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <PhotoSource
+                icon={icons.camera}
+                label="Take photo"
+                primary
+                disabled={busy}
+                onPress={() => void addPhotos('camera')}
+              />
+              <PhotoSource
+                icon={icons.gallery}
+                label="Choose from library"
+                disabled={busy}
+                onPress={() => void addPhotos('library')}
+              />
+            </View>
+          ) : null}
+          {preparing ? (
+            <ActivityIndicator color={c.brand} style={{ alignSelf: 'flex-start' }} />
+          ) : null}
+          {photos.length > 0 ? (
+            <Animated.View
+              layout={LinearTransition.springify()}
+              style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingTop: 6 }}
+            >
+              {photos.map((p, i) => (
+                <Animated.View
+                  key={p.uri}
+                  entering={FadeIn}
+                  exiting={FadeOut}
+                  layout={LinearTransition}
+                >
+                  <Image
+                    source={{ uri: p.uri }}
+                    style={{ width: 72, height: 72, borderRadius: 16, backgroundColor: c.sunken }}
+                    contentFit="cover"
+                    accessibilityLabel={`Photo ${i + 1}`}
+                  />
+                  <Pressable
+                    onPress={() => removePhoto(p.uri)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Remove photo ${i + 1}`}
+                    hitSlop={8}
+                    style={{
+                      position: 'absolute',
+                      top: -6,
+                      right: -6,
+                      width: 26,
+                      height: 26,
+                      borderRadius: 13,
+                      backgroundColor: c.ink,
+                      borderWidth: 2,
+                      borderColor: c.paper,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <X size={14} color={c.paper} strokeWidth={3} />
+                  </Pressable>
+                </Animated.View>
+              ))}
+            </Animated.View>
+          ) : null}
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <icons.hidden size={16} color={c.muted} />
+            <T v="small" color="muted" style={{ flexShrink: 1 }}>
+              Location and camera details are removed from photos.
+            </T>
+          </View>
+        </Group>
+
+        <View
+          style={{
+            backgroundColor: c.panel,
+            borderRadius: 22,
+            borderWidth: 1,
+            borderColor: c.line,
+            padding: 16,
+            gap: 14,
+          }}
+        >
+          <T v="heading" accessibilityRole="header">
+            When can the technician come?
+          </T>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            <View
+              style={{
+                width: 40,
+                height: 40,
+                borderRadius: 12,
+                backgroundColor: c.brandSoft,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <icons.key size={22} color={c.brandText} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <T v="label">OK to come in when I'm out</T>
+              <T v="small" color="muted">
+                They use the building key
+              </T>
+            </View>
+            <Switch
+              value={entryAllowed}
+              onValueChange={setEntryAllowed}
+              trackColor={{ true: c.brand, false: c.line }}
+              accessibilityLabel="OK to come in when I'm out, with the building key"
+            />
+          </View>
+          <View style={{ gap: 8 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <icons.clock size={16} color={c.brandText} />
+              <T v="label">Best time</T>
+            </View>
+            <View
+              style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}
+              accessibilityRole="radiogroup"
+            >
+              {BEST_TIMES.map((t) => (
+                <Chip
+                  key={t}
+                  label={BEST_TIME_LABELS[t]}
+                  selected={bestTime === t}
+                  onPress={() => setBestTime((b) => (b === t ? null : t))}
+                />
+              ))}
+            </View>
+          </View>
+        </View>
 
         {submitError ? <FormError>{submitError}</FormError> : null}
       </ScrollView>
@@ -589,6 +876,12 @@ export default function NewRequestScreen() {
           backgroundColor: c.paper,
         }}
       >
+        <Summary
+          category={category}
+          urgency={urgency}
+          location={location}
+          photoCount={photos.length}
+        />
         <Button
           title={create.isPending ? 'Sending…' : 'Send report'}
           icon={Send}

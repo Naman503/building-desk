@@ -54,7 +54,8 @@ export const userSchema = z.object({
       id: z.uuid(),
       label: z.string(),
       buildingName: z.string(),
-      buildingStyle: z.enum(BUILDING_STYLES),
+      /** Defaults for profiles the app saved before buildings had a style. */
+      buildingStyle: z.enum(BUILDING_STYLES).default('block'),
     })
     .nullable(),
   buildingIds: z.array(z.uuid()),

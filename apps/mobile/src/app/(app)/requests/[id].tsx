@@ -1,4 +1,5 @@
 import {
+  BEST_TIME_LABELS,
   CATEGORY_LABELS,
   categoryTone,
   type RequestDetail,
@@ -31,7 +32,7 @@ import {
 } from 'react-native';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import { z } from 'zod';
-import { categoryIcon, type IconComponent } from '../../../components/icons';
+import { categoryIcon, type IconComponent, icons } from '../../../components/icons';
 import { Photos } from '../../../components/Photos';
 import { TrackerSteps } from '../../../components/Tracker';
 import {
@@ -497,6 +498,18 @@ export default function RequestDetailScreen() {
           <View style={{ height: 1, backgroundColor: theme.c.line }} />
           {r.location ? <Detail icon={MapPin} label="Where" value={r.location} /> : null}
           <Detail icon={Building2} label="Home" value={`${r.building.name}, ${r.unit.label}`} />
+          <Detail
+            icon={icons.key}
+            label="Getting in"
+            value={r.access.entryAllowed ? 'Key OK when you are out' : 'Someone lets them in'}
+          />
+          {r.access.bestTime ? (
+            <Detail
+              icon={icons.clock}
+              label="Best time"
+              value={BEST_TIME_LABELS[r.access.bestTime]}
+            />
+          ) : null}
           <Detail icon={Clock} label="Reported" value={timeAgo(r.createdAt)} />
         </Card>
 
