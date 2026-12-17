@@ -1,5 +1,12 @@
 import { z } from 'zod';
-import { CATEGORIES, REQUEST_STATUSES, ROLES, URGENCIES } from './enums';
+import {
+  BEST_TIMES,
+  BUILDING_STYLES,
+  CATEGORIES,
+  REQUEST_STATUSES,
+  ROLES,
+  URGENCIES,
+} from './enums';
 
 /** Trimmed text with messages a person can act on, e.g. "Use at least 10 characters". */
 const trimmed = (min: number, max: number) =>
@@ -42,7 +49,14 @@ export const userSchema = z.object({
   email: z.string(),
   name: z.string(),
   role: z.enum(ROLES),
-  unit: z.object({ id: z.uuid(), label: z.string(), buildingName: z.string() }).nullable(),
+  unit: z
+    .object({
+      id: z.uuid(),
+      label: z.string(),
+      buildingName: z.string(),
+      buildingStyle: z.enum(BUILDING_STYLES),
+    })
+    .nullable(),
   buildingIds: z.array(z.uuid()),
 });
 export type User = z.infer<typeof userSchema>;
@@ -64,6 +78,9 @@ export const createRequestBodySchema = z.object({
   urgency: z.enum(URGENCIES),
   /** Where in the unit, e.g. "Kitchen sink". Optional. */
   location: trimmed(1, 120).optional(),
+  /** The technician may come in with the building key when the tenant is out. */
+  entryAllowed: z.boolean().optional(),
+  bestTime: z.enum(BEST_TIMES).optional(),
 });
 export type CreateRequestBody = z.infer<typeof createRequestBodySchema>;
 

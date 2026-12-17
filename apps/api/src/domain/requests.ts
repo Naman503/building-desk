@@ -198,6 +198,8 @@ export async function getRequestDetail(db: Db, user: AuthUser, id: string): Prom
     .select({
       description: requests.description,
       resolvedAt: requests.resolvedAt,
+      entryAllowed: requests.entryAllowed,
+      bestTime: requests.bestTime,
       tenantEmail: users.email,
       tenantPhone: users.phone,
     })
@@ -278,6 +280,7 @@ export async function getRequestDetail(db: Db, user: AuthUser, id: string): Prom
       uploadedBy: { id: p.uploaderId, name: p.uploaderName },
     })),
     canAddPhotos: canAddPhotos(summary.status, photoRows.length),
+    access: { entryAllowed: extra.entryAllowed, bestTime: extra.bestTime },
   };
 }
 
@@ -319,6 +322,9 @@ export async function createRequest(
     throw new HttpError(403, 'no_active_tenancy', 'Your account is not linked to a unit');
   const unit = user.unit;
 
+  // Access details join the hash only when given, so a body without them hashes as before.
+  const access =
+    body.entryAllowed || body.bestTime ? [body.entryAllowed ?? false, body.bestTime ?? null] : [];
   const requestHash = sha256(
     JSON.stringify([
       body.title,
@@ -326,6 +332,7 @@ export async function createRequest(
       body.category,
       body.urgency,
       body.location ?? null,
+      ...access,
     ]),
   );
 
@@ -339,6 +346,8 @@ export async function createRequest(
         title: body.title,
         description: body.description,
         location: body.location ?? null,
+        entryAllowed: body.entryAllowed ?? false,
+        bestTime: body.bestTime ?? null,
         category: body.category,
         urgency: body.urgency,
         idempotencyKey,

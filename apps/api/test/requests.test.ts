@@ -66,6 +66,52 @@ describe('creating requests', () => {
   });
 });
 
+describe('access details', () => {
+  it('stores how the technician can get in and shows it on the request', async () => {
+    const { accessToken } = await loginAs(ctx.app, 'ana');
+    const res = await api(ctx.app).post(
+      '/v1/requests',
+      { ...body, entryAllowed: true, bestTime: 'afternoon' },
+      accessToken,
+      { 'idempotency-key': crypto.randomUUID() },
+    );
+    expect(res.status).toBe(201);
+    expect(res.json.access).toEqual({ entryAllowed: true, bestTime: 'afternoon' });
+
+    const staff = await loginAs(ctx.app, 'maya');
+    const seen = await api(ctx.app).get(`/v1/requests/${res.json.id}`, staff.accessToken);
+    expect(seen.json.access).toEqual({ entryAllowed: true, bestTime: 'afternoon' });
+  });
+
+  it('defaults to no key entry and no preferred time, and rejects unknown times', async () => {
+    const { accessToken } = await loginAs(ctx.app, 'ana');
+    const res = await api(ctx.app).post('/v1/requests', body, accessToken, {
+      'idempotency-key': crypto.randomUUID(),
+    });
+    expect(res.json.access).toEqual({ entryAllowed: false, bestTime: null });
+    const bad = await api(ctx.app).post(
+      '/v1/requests',
+      { ...body, bestTime: 'midnight' },
+      accessToken,
+      { 'idempotency-key': crypto.randomUUID() },
+    );
+    expect(bad.status).toBe(400);
+  });
+
+  it('treats a retry with different access details as a different body', async () => {
+    const { accessToken } = await loginAs(ctx.app, 'ana');
+    const key = crypto.randomUUID();
+    await api(ctx.app).post('/v1/requests', body, accessToken, { 'idempotency-key': key });
+    const res = await api(ctx.app).post(
+      '/v1/requests',
+      { ...body, entryAllowed: true },
+      accessToken,
+      { 'idempotency-key': key },
+    );
+    expect(res.status).toBe(422);
+  });
+});
+
 describe('idempotent create (retries on a bad network)', () => {
   it('returns the original request when the same key and body are sent again', async () => {
     const { accessToken } = await loginAs(ctx.app, 'ana');

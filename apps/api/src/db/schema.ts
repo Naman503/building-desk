@@ -1,4 +1,11 @@
-import { CATEGORIES, REQUEST_STATUSES, ROLES, URGENCIES } from '@building-desk/shared';
+import {
+  BEST_TIMES,
+  BUILDING_STYLES,
+  CATEGORIES,
+  REQUEST_STATUSES,
+  ROLES,
+  URGENCIES,
+} from '@building-desk/shared';
 import { sql } from 'drizzle-orm';
 import {
   bigserial,
@@ -31,6 +38,8 @@ export const userStatusEnum = pgEnum('user_status', ['active', 'disabled']);
 export const requestStatusEnum = pgEnum('request_status', REQUEST_STATUSES);
 export const categoryEnum = pgEnum('category', CATEGORIES);
 export const urgencyEnum = pgEnum('urgency', URGENCIES);
+export const bestTimeEnum = pgEnum('best_time', BEST_TIMES);
+export const buildingStyleEnum = pgEnum('building_style', BUILDING_STYLES);
 export const eventTypeEnum = pgEnum('request_event_type', [
   'created',
   'updated',
@@ -48,6 +57,8 @@ export const buildings = pgTable('buildings', {
   id: uuid('id').primaryKey().defaultRandom(),
   name: text('name').notNull(),
   address: text('address').notNull(),
+  /** Which shape the tenant app draws for the building. */
+  style: buildingStyleEnum('style').notNull().default('block'),
   createdAt: createdAt(),
 });
 
@@ -193,6 +204,9 @@ export const maintenanceRequests = pgTable(
     category: categoryEnum('category').notNull(),
     urgency: urgencyEnum('urgency').notNull(),
     status: requestStatusEnum('status').notNull().default('open'),
+    /** The tenant lets the technician in with the building key when they are out. */
+    entryAllowed: boolean('entry_allowed').notNull().default(false),
+    bestTime: bestTimeEnum('best_time'),
     duplicateOfId: uuid('duplicate_of_id'),
     /** Client-generated key so a retried create never makes a second request. */
     idempotencyKey: uuid('idempotency_key').notNull(),

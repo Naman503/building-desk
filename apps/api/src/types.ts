@@ -1,4 +1,4 @@
-import type { Role } from '@building-desk/shared';
+import type { BuildingStyle, Role } from '@building-desk/shared';
 import type { Db } from './db/client';
 import type { Env } from './env';
 import type { Logger } from './lib/logger';
@@ -12,7 +12,13 @@ export type AuthUser = {
   name: string;
   email: string;
   /** Tenants: their unit. Staff: null. */
-  unit: { id: string; label: string; buildingId: string; buildingName: string } | null;
+  unit: {
+    id: string;
+    label: string;
+    buildingId: string;
+    buildingName: string;
+    buildingStyle: BuildingStyle;
+  } | null;
   /** Staff: buildings they work in. Tenants: the building of their unit. */
   buildingIds: string[];
 };

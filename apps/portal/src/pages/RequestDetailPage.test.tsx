@@ -54,6 +54,7 @@ function detail(overrides: Record<string, unknown> = {}) {
       },
     ],
     canAddPhotos: true,
+    access: { entryAllowed: false, bestTime: null },
     ...overrides,
   };
 }
@@ -70,6 +71,27 @@ function renderPage() {
     </QueryClientProvider>,
   );
 }
+
+describe('RequestDetailPage access', () => {
+  const fetchMock = vi.fn<typeof fetch>();
+  beforeEach(() => vi.stubGlobal('fetch', fetchMock));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('tells staff how to get in and when to come', async () => {
+    fetchMock.mockImplementation(async (input) =>
+      String(input).includes('/attachments/')
+        ? new Response('jpeg', { status: 200 })
+        : json(200, detail({ access: { entryAllowed: true, bestTime: 'afternoon' } })),
+    );
+    vi.stubGlobal(
+      'URL',
+      Object.assign(URL, { createObjectURL: () => 'blob:photo', revokeObjectURL: () => {} }),
+    );
+    renderPage();
+    expect(await screen.findByText('OK to come in with the building key')).toBeInTheDocument();
+    expect(screen.getByText('Best time: Afternoon')).toBeInTheDocument();
+  });
+});
 
 describe('RequestDetailPage photos', () => {
   const fetchMock = vi.fn<typeof fetch>();

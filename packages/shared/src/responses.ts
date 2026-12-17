@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { CATEGORIES, REQUEST_STATUSES, ROLES, URGENCIES } from './enums';
+import { BEST_TIMES, CATEGORIES, REQUEST_STATUSES, ROLES, URGENCIES } from './enums';
 
 const person = z.object({ id: z.uuid(), name: z.string() });
 
@@ -75,6 +75,11 @@ export const requestDetailSchema = requestSummarySchema
     /** Photos, oldest first. Served by GET /v1/requests/{id}/attachments/{attachmentId}. */
     attachments: z.array(attachmentSchema),
     canAddPhotos: z.boolean(),
+    /** How the technician can get in, as the tenant said when reporting. */
+    access: z.object({
+      entryAllowed: z.boolean(),
+      bestTime: z.enum(BEST_TIMES).nullable(),
+    }),
   })
   .meta({ id: 'RequestDetail' });
 export type RequestDetail = z.infer<typeof requestDetailSchema>;

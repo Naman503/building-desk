@@ -16,7 +16,10 @@ describe('login', () => {
     expect(res.status).toBe(200);
     expect(res.json.accessToken).toBeTypeOf('string');
     expect(res.json.refreshToken).toMatch(/^[0-9a-f-]{36}\./);
-    expect(res.json.user).toMatchObject({ role: 'tenant', unit: { label: '2A' } });
+    expect(res.json.user).toMatchObject({
+      role: 'tenant',
+      unit: { label: '2A', buildingName: 'Maple Court', buildingStyle: 'lowrise' },
+    });
     expect(res.json.user.passwordHash).toBeUndefined();
   });
 

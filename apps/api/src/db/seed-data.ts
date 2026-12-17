@@ -64,8 +64,8 @@ export async function seedDemoData(db: Db, opts: { passwordHash?: string } = {})
     const [maple, harbour] = await tx
       .insert(buildings)
       .values([
-        { name: 'Maple Court', address: '12 Maple Street' },
-        { name: 'Harbour View', address: '5 Quay Road' },
+        { name: 'Maple Court', address: '12 Maple Street', style: 'lowrise' },
+        { name: 'Harbour View', address: '5 Quay Road', style: 'tower' },
       ])
       .returning();
     if (!maple || !harbour) throw new Error('Seeding buildings failed');

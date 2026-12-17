@@ -37,6 +37,14 @@ export type Category = (typeof CATEGORIES)[number];
 export const URGENCIES = ['low', 'medium', 'high', 'emergency'] as const;
 export type Urgency = (typeof URGENCIES)[number];
 
+/** When the tenant would like the technician to come. */
+export const BEST_TIMES = ['morning', 'afternoon', 'evening', 'any'] as const;
+export type BestTime = (typeof BEST_TIMES)[number];
+
+/** The shape the tenant app draws for a building. */
+export const BUILDING_STYLES = ['lowrise', 'block', 'tower'] as const;
+export type BuildingStyle = (typeof BUILDING_STYLES)[number];
+
 export const STATUS_LABELS: Record<RequestStatus, string> = {
   open: 'Open',
   assigned: 'Assigned',
@@ -57,6 +65,13 @@ export const CATEGORY_LABELS: Record<Category, string> = {
   security: 'Locks & security',
   common_area: 'Common area',
   other: 'Other',
+};
+
+export const BEST_TIME_LABELS: Record<BestTime, string> = {
+  morning: 'Morning',
+  afternoon: 'Afternoon',
+  evening: 'Evening',
+  any: 'Any time',
 };
 
 export const URGENCY_LABELS: Record<Urgency, string> = {

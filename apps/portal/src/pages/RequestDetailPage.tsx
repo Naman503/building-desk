@@ -1,5 +1,6 @@
 import {
   type Attachment,
+  BEST_TIME_LABELS,
   CATEGORIES,
   CATEGORY_LABELS,
   type Category,
@@ -14,7 +15,7 @@ import {
   URGENCY_LABELS,
   type Urgency,
 } from '@building-desk/shared';
-import { ArrowLeft, Check, ImagePlus, Lock, Mail, Phone } from 'lucide-react';
+import { ArrowLeft, Check, Clock, ImagePlus, KeyRound, Lock, Mail, Phone } from 'lucide-react';
 import { type ChangeEvent, type FormEvent, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { StatusBadge, UrgencyLabel } from '../components/badges';
@@ -472,6 +473,18 @@ function TenantPanel({ request: r }: { request: RequestDetail }) {
       <p className="text-sm text-muted">
         {r.building.name}, unit {r.unit.label}
       </p>
+      <p className="mt-3 flex items-center gap-2 text-sm">
+        <KeyRound className="size-4 text-muted" aria-hidden />
+        {r.access.entryAllowed
+          ? 'OK to come in with the building key'
+          : 'Someone must be home to let you in'}
+      </p>
+      {r.access.bestTime && (
+        <p className="mt-1 flex items-center gap-2 text-sm">
+          <Clock className="size-4 text-muted" aria-hidden />
+          Best time: {BEST_TIME_LABELS[r.access.bestTime]}
+        </p>
+      )}
       {r.tenant.email && (
         <a
           href={`mailto:${r.tenant.email}`}
