@@ -505,11 +505,13 @@ export default function RequestDetailScreen() {
           <View style={{ height: 1, backgroundColor: theme.c.line }} />
           {r.location ? <Detail icon={MapPin} label="Where" value={r.location} /> : null}
           <Detail icon={Building2} label="Home" value={`${r.building.name}, ${r.unit.label}`} />
-          <Detail
-            icon={icons.key}
-            label="Getting in"
-            value={r.access.entryAllowed ? 'Key OK when you are out' : 'Someone lets them in'}
-          />
+          {r.access.entryAllowed !== null ? (
+            <Detail
+              icon={icons.key}
+              label="Getting in"
+              value={r.access.entryAllowed ? 'Key OK when you are out' : 'Someone lets them in'}
+            />
+          ) : null}
           {r.access.bestTime ? (
             <Detail
               icon={icons.clock}

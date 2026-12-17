@@ -44,26 +44,34 @@ export function detailChips(category: Category | null): string[] {
   return DETAILS[category ?? 'any'];
 }
 
-const sentences = (text: string) =>
-  text
-    .split(/(?<=\.)\s*/)
-    .map((s) => s.trim())
-    .filter(Boolean);
 const asSentence = (phrase: string) => `${phrase}.`;
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * The phrase as a sentence of its own: at the start or after a sentence end (. ! ?), followed by
+ * a full stop and then a space or the end of the text.
+ */
+const sentencePattern = (phrase: string) =>
+  new RegExp(`(^|[.!?])(\\s*)${escapeRegExp(phrase)}\\.(\\s*)(?=$|\\S)`, 'i');
 
 /** True when the details already contain the phrase as its own sentence. */
 export function hasDetail(text: string, phrase: string): boolean {
-  const target = asSentence(phrase).toLowerCase();
-  return sentences(text).some((s) => s.toLowerCase() === target);
+  return sentencePattern(phrase).test(text);
 }
 
-/** Adds the phrase as a sentence at the end, or takes it out again if it is there. */
+/**
+ * Adds the phrase as a sentence at the end, or takes it out again if it is there. Everything
+ * else the tenant wrote, line breaks included, stays as it was.
+ */
 export function toggleDetail(text: string, phrase: string): string {
   if (hasDetail(text, phrase)) {
-    const target = asSentence(phrase).toLowerCase();
-    return sentences(text)
-      .filter((s) => s.toLowerCase() !== target)
-      .join(' ');
+    return text.replace(
+      sentencePattern(phrase),
+      (match, end: string, space: string, _after: string, offset: number, all: string) => {
+        if (!end) return '';
+        return offset + match.length === all.length ? end : `${end}${space}`;
+      },
+    );
   }
   const base = text.trim();
   if (!base) return asSentence(phrase);

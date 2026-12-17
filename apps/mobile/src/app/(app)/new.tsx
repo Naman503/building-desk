@@ -431,7 +431,7 @@ export default function NewRequestScreen() {
       category: category ?? undefined,
       urgency,
       location: location.trim() || undefined,
-      entryAllowed: entryAllowed || undefined,
+      entryAllowed,
       bestTime: bestTime ?? undefined,
     });
     if (!parsed.success) {
@@ -692,12 +692,16 @@ export default function NewRequestScreen() {
         </Group>
 
         <Group title="Where in your home?" optional error={errors.location}>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          <View
+            style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}
+            accessibilityRole="radiogroup"
+          >
             {ROOMS.map((room) => {
               const selected = !otherRoom && roomFor(location)?.label === room.label;
               return (
                 <Chip
                   key={room.label}
+                  role="radio"
                   label={room.label}
                   icon={icons[room.icon]}
                   selected={selected}
@@ -709,6 +713,7 @@ export default function NewRequestScreen() {
               );
             })}
             <Chip
+              role="radio"
               label="Other"
               icon={Plus}
               selected={otherRoom}
@@ -855,6 +860,7 @@ export default function NewRequestScreen() {
               {BEST_TIMES.map((t) => (
                 <Chip
                   key={t}
+                  role="radio"
                   label={BEST_TIME_LABELS[t]}
                   selected={bestTime === t}
                   onPress={() => setBestTime((b) => (b === t ? null : t))}

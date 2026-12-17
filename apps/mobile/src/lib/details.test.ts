@@ -18,6 +18,24 @@ describe('toggleDetail', () => {
   it('takes the phrase out again and leaves the rest', () => {
     expect(toggleDetail('Dripping. Started today.', 'Dripping')).toBe('Started today.');
     expect(toggleDetail('Under the sink. Dripping.', 'dripping')).toBe('Under the sink.');
+    expect(toggleDetail('A. Dripping. B.', 'Dripping')).toBe('A. B.');
+  });
+
+  it('sees a phrase added after ! or ?, so a second tap takes it out', () => {
+    const added = toggleDetail('It drips!', 'Started today');
+    expect(hasDetail(added, 'Started today')).toBe(true);
+    expect(toggleDetail(added, 'Started today')).toBe('It drips!');
+    expect(hasDetail('Is it safe? Dripping.', 'Dripping')).toBe(true);
+  });
+
+  it('keeps the line breaks the tenant typed', () => {
+    expect(toggleDetail('Under the sink.\nDripping.\nSince Monday.', 'Dripping')).toBe(
+      'Under the sink.\nSince Monday.',
+    );
+  });
+
+  it('treats phrases with special characters as plain text', () => {
+    expect(hasDetail('Is it (safe)? No.', '(safe)?')).toBe(false);
   });
 
   it('only counts the phrase as its own sentence', () => {

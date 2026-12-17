@@ -229,6 +229,8 @@ function GyroTilt({ children }: { children: ReactNode }) {
   useAnimatedReaction(
     () => gravity.sensor.value,
     (g) => {
+      // The sensor starts at zero before its first reading: resting there would jolt the view.
+      if (g.x === 0 && g.y === 0 && g.z === 0) return;
       const r = rest.value;
       if (!r.ready) {
         rest.value = { x: g.x, y: g.y, ready: true };

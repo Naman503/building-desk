@@ -283,12 +283,15 @@ export function Chip({
   onPress,
   icon: Icon,
   disabled,
+  role = 'checkbox',
 }: {
   label: string;
   selected: boolean;
   onPress: () => void;
   icon?: IconComponent;
   disabled?: boolean;
+  /** "radio" when only one chip in the group can be picked. */
+  role?: 'checkbox' | 'radio';
 }) {
   const { c } = useTheme();
   return (
@@ -296,9 +299,11 @@ export function Chip({
       onPress={onPress}
       disabled={disabled}
       haptic
-      accessibilityRole="checkbox"
+      accessibilityRole={role}
       accessibilityLabel={label}
-      accessibilityState={{ checked: selected, disabled }}
+      accessibilityState={
+        role === 'radio' ? { selected, disabled } : { checked: selected, disabled }
+      }
       style={{
         flexDirection: 'row',
         alignItems: 'center',

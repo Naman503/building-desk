@@ -15,7 +15,10 @@ const BRAND = '#1F4BFF';
 const NAVY = '#1A2A6B';
 const TECH_SKIN = '#8D5A3B';
 
-const hidden = { accessibilityElementsHidden: true, importantForAccessibility: 'no' } as const;
+const hidden = {
+  accessibilityElementsHidden: true,
+  importantForAccessibility: 'no-hide-descendants',
+} as const;
 
 // Faces -------------------------------------------------------------------------------------
 
