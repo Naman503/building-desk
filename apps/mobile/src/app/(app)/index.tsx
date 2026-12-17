@@ -26,7 +26,7 @@ import {
 } from '../../components/ui';
 import { useUser } from '../../lib/auth';
 import { timeAgo } from '../../lib/format';
-import { homeSections } from '../../lib/home';
+import { buildingCardId, homeSections } from '../../lib/home';
 import { useOutbox } from '../../lib/offline';
 import type { OutboxItem } from '../../lib/outbox';
 import { useAwaitingConfirmation, useMyRequests } from '../../lib/queries';
@@ -171,6 +171,7 @@ export default function MyRequestsScreen() {
   const awaiting = useAwaitingConfirmation();
   const toConfirm = awaiting.data?.items ?? [];
   const { hero, rest } = homeSections(query.data?.pages.flatMap((p) => p.items) ?? [], toConfirm);
+  const buildingCard = buildingCardId(hero, toConfirm);
   const firstName = user.name.split(' ')[0] ?? user.name;
 
   return (
@@ -249,7 +250,7 @@ export default function MyRequestsScreen() {
               <OutboxRow key={item.key} item={item} outbox={outbox} />
             ))}
             {toConfirm.map((r) => (
-              <ConfirmFixCard key={r.id} request={r} />
+              <ConfirmFixCard key={r.id} request={r} withBuilding={r.id === buildingCard} />
             ))}
             {hero ? (
               <Animated.View entering={FadeInDown.springify()}>

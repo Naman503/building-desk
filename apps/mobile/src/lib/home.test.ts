@@ -1,5 +1,5 @@
 import type { RequestSummary } from '@building-desk/shared';
-import { homeSections } from './home';
+import { buildingCardId, homeSections } from './home';
 
 const request = (id: string, status: RequestSummary['status']): RequestSummary =>
   ({
@@ -36,5 +36,16 @@ describe('homeSections', () => {
 
   it('is empty with no requests', () => {
     expect(homeSections([], [])).toEqual({ hero: null, rest: [] });
+  });
+});
+
+describe('buildingCardId', () => {
+  it('draws the building once: in the repair under way, else in the first fix to confirm', () => {
+    const moving = request('1', 'in_progress');
+    const fixedA = request('2', 'resolved');
+    const fixedB = request('3', 'resolved');
+    expect(buildingCardId(moving, [fixedA, fixedB])).toBe('1');
+    expect(buildingCardId(null, [fixedA, fixedB])).toBe('2');
+    expect(buildingCardId(null, [])).toBeNull();
   });
 });

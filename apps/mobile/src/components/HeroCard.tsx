@@ -36,7 +36,8 @@ export function HeroCard({ request: r }: { request: RequestSummary }) {
         flatLabel={user.unit?.label}
         stage={repairStage(r.status)}
         category={r.category}
-        note={STATUS_LABELS[r.status].toLowerCase()}
+        // The chip names the problem, so the picture is clearly about this request.
+        note={`${CATEGORY_LABELS[r.category].toLowerCase()} · ${STATUS_LABELS[r.status].toLowerCase()}`}
       />
       <PressableScale
         scaleTo={0.98}

@@ -2,7 +2,7 @@ import type { Category } from '@building-desk/shared';
 import { useIsFocused } from 'expo-router';
 import { Moon, Sun } from 'lucide-react-native';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
-import { type LayoutChangeEvent, Pressable, View } from 'react-native';
+import { type LayoutChangeEvent, View } from 'react-native';
 import Animated, {
   cancelAnimation,
   Easing,
@@ -324,7 +324,7 @@ function ConfettiPiece({
  * The tenant's building, drawn in 3D. The sky follows the clock through sunrise, day, dusk and night; the
  * lift runs. With a repair under way the picture tells its story: a pin over the flat when it
  * is reported, the technician walking in, sparks while it is fixed, and a green window with a
- * little confetti once it is done. Tap it to zoom to the tenant's floor.
+ * little confetti once it is done.
  */
 export function Building3D({
   buildingName,
@@ -379,38 +379,14 @@ export function Building3D({
   const swayStyle = useAnimatedStyle(() => ({
     transform: [
       { perspective: 900 },
-      { rotateY: `${interpolate(sway.value, [0, 1], [-5, 5])}deg` },
+      // A slow, small turn: enough to feel alive without drawing the eye.
+      { rotateY: `${interpolate(sway.value, [0, 1], [-2.5, 2.5])}deg` },
       // Slightly larger than its frame, so turning never shows the edges.
-      { scale: 1.1 },
+      { scale: 1.06 },
     ],
   }));
 
-  // Tap to zoom to the tenant's floor: scale up around their window.
-  const [size, setSize] = useState({ width: 0, height });
-  const [zoomed, setZoomed] = useState(false);
-  const zoom = useSharedValue(0);
-  useEffect(() => {
-    zoom.value = reduceMotion ? (zoomed ? 1 : 0) : withSpring(zoomed ? 1 : 0, { damping: 18 });
-  }, [zoom, zoomed, reduceMotion]);
-  const ZOOM = 2;
-  const focusPoint = useMemo(() => {
-    if (!mine || size.width === 0) return { x: 0, y: 0 };
-    // The drawing fills the frame like `cover`, centred.
-    const s = Math.max(size.width / VIEW.width, size.height / VIEW.height);
-    const px = (size.width - VIEW.width * s) / 2 + mine.centre.x * s;
-    const py = (size.height - VIEW.height * s) / 2 + mine.centre.y * s;
-    // The sway draws the picture 1.1 times its frame, so the window sits that much further out.
-    const sway = reduceMotion ? 1 : 1.1;
-    return { x: (size.width / 2 - px) * sway, y: (size.height / 2 - py) * sway };
-  }, [mine, size, reduceMotion]);
-  const zoomStyle = useAnimatedStyle(() => ({
-    transform: [
-      { translateX: focusPoint.x * ZOOM * zoom.value },
-      { translateY: focusPoint.y * ZOOM * zoom.value },
-      // Drawn at ZOOM times the frame and scaled down, so the zoomed picture stays sharp.
-      { scale: (1 + (ZOOM - 1) * zoom.value) / ZOOM },
-    ],
-  }));
+  const [width, setWidth] = useState(0);
 
   const chipBg = evening ? 'rgba(19,24,36,0.72)' : 'rgba(255,255,255,0.86)';
   const chipInk = evening ? '#EEF1F7' : '#121722';
@@ -654,47 +630,19 @@ export function Building3D({
   return (
     <View
       style={{ height, borderRadius: 22, overflow: 'hidden' }}
-      onLayout={(e: LayoutChangeEvent) =>
-        setSize({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })
-      }
+      onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}
     >
-      <Pressable
-        onPress={() => (mine ? setZoomed((z) => !z) : undefined)}
-        accessibilityRole={mine ? 'button' : 'image'}
-        accessibilityLabel={label}
-        accessibilityHint={
-          mine ? (zoomed ? 'Shows the whole building' : 'Zooms in to your floor') : undefined
-        }
-      >
-        <View style={{ height }}>
-          {size.width > 0 ? (
-            <Animated.View
-              style={[
-                {
-                  position: 'absolute',
-                  width: size.width * ZOOM,
-                  height: size.height * ZOOM,
-                  left: (-size.width * (ZOOM - 1)) / 2,
-                  top: (-size.height * (ZOOM - 1)) / 2,
-                },
-                zoomStyle,
-              ]}
-            >
-              {reduceMotion ? (
-                <View style={{ flex: 1 }}>{scene}</View>
-              ) : (
-                <GyroTilt>
-                  <Animated.View
-                    style={[{ width: size.width * ZOOM, height: size.height * ZOOM }, swayStyle]}
-                  >
-                    {scene}
-                  </Animated.View>
-                </GyroTilt>
-              )}
-            </Animated.View>
-          ) : null}
-        </View>
-      </Pressable>
+      <View accessible accessibilityRole="image" accessibilityLabel={label} style={{ height }}>
+        {width > 0 ? (
+          reduceMotion ? (
+            <View style={{ width, height }}>{scene}</View>
+          ) : (
+            <GyroTilt>
+              <Animated.View style={[{ width, height }, swayStyle]}>{scene}</Animated.View>
+            </GyroTilt>
+          )
+        ) : null}
+      </View>
       {/* The picture's label already says this, so screen readers skip the chips. */}
       <View
         accessibilityElementsHidden
@@ -717,7 +665,7 @@ export function Building3D({
         {flatLabel ? (
           <View
             style={{
-              backgroundColor: zoomed ? BRAND : chipBg,
+              backgroundColor: chipBg,
               borderRadius: 999,
               paddingHorizontal: 10,
               paddingVertical: 4,
@@ -734,9 +682,9 @@ export function Building3D({
                 backgroundColor: stage === 'fixed' ? FIXED : MINE,
               }}
             />
-            <T v="caption" color={zoomed ? '#FFFFFF' : chipInk}>
+            <T v="caption" color={chipInk}>
               Flat {flatLabel}
-              {zoomed && spot ? ` · floor ${spot.floor}` : note ? ` · ${note}` : ''}
+              {note ? ` · ${note}` : ''}
             </T>
           </View>
         ) : null}
