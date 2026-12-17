@@ -1,13 +1,13 @@
 #!/bin/sh
 # Runs a k6 scenario against the API running in Docker compose.
-#   load/run.sh api|stress|photos [target]
+#   load/run.sh api|stress|photos|portal [target]
 # target: http://api:3000 (one instance, the default) or http://gateway:3000 (scaled setup).
 # Needs load test accounts first: pnpm --filter @building-desk/api load:seed (see load/README.md).
 set -e
 cd "$(dirname "$0")"
-scenario=${1:?usage: load/run.sh api|stress|photos [target]}
+scenario=${1:?usage: load/run.sh api|stress|photos|portal [target]}
 target=${2:-http://api:3000}
-[ -f .tokens.json ] || { echo "No load test accounts: run the load seed first (load/README.md)."; exit 1; }
+[ "$scenario" = portal ] || [ -f .tokens.json ] || { echo "No load test accounts: run the load seed first (load/README.md)."; exit 1; }
 if [ "$scenario" = photos ] && [ ! -f photo.jpg ]; then
   # A 2048x1536 JPEG of about 600 KB, the size the app sends.
   (cd ../apps/api && node -e "

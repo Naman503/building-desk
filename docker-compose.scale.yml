@@ -1,0 +1,44 @@
+# Several API instances behind the gateway (gateway/nginx.conf), on the same API address:
+#   docker compose -f docker-compose.yml -f docker-compose.scale.yml up -d --build
+# Instances share everything through Postgres: data, live updates (LISTEN/NOTIFY), rate limits
+# and the photo queue, so any instance can serve any request and one can stop without losing
+# anything. Photos are processed by separate workers, so a burst of uploads takes CPU from them
+# and not from the instances answering requests.
+services:
+  api:
+    ports: !reset []
+    deploy:
+      replicas: ${API_REPLICAS:-3}
+    environment:
+      # Client IPs come from the gateway's X-Forwarded-For.
+      TRUST_PROXY: "true"
+      PHOTO_WORKER: "off"
+
+  photo-worker:
+    extends:
+      file: docker-compose.yml
+      service: api
+    depends_on:
+      api:
+        condition: service_healthy
+    entrypoint: ["node", "dist/worker.mjs"]
+    ports: !reset []
+    healthcheck:
+      disable: true
+    deploy:
+      replicas: ${PHOTO_WORKERS:-2}
+
+  gateway:
+    image: nginx:1.29-alpine
+    depends_on:
+      api:
+        condition: service_healthy
+    volumes:
+      - ./gateway/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    ports:
+      - "${API_PORT:-3000}:3000"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
