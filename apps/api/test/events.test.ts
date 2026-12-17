@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app';
 import { staffBuildings } from '../src/db/schema';
 import { createLogger } from '../src/lib/logger';
+import { MemoryLimitStore } from '../src/lib/rate-limit';
 import { canSee, type HubOptions, RealtimeHub, type RequestChange } from '../src/realtime/hub';
 import type { AuthUser } from '../src/types';
 import { api, loginAs, requestIds, setupTestApp } from './helpers';
@@ -195,6 +196,7 @@ async function appWithHub(options: HubOptions) {
       logger: createLogger('silent'),
       realtime: hub,
       photos: ctx.photos,
+      limits: new MemoryLimitStore(),
     }),
   };
 }

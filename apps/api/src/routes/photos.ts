@@ -76,7 +76,7 @@ const getRoute = createRoute({
 
 export function photoRoutes() {
   const app = new OpenAPIHono<AppEnv>();
-  const uploads = new RateLimiter(20, 60_000);
+  const uploads = new RateLimiter('uploads', 20, 60_000);
   const limitUploads = rateLimit(uploads, (c) => `user:${c.get('user')?.id ?? 'anon'}`);
 
   app.openapi(uploadRoute(limitUploads), async (c) => {

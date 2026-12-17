@@ -57,6 +57,13 @@
       "when": 1797524698955,
       "tag": "0007_one_building_design",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797525802374,
+      "tag": "0008_shared_rate_limits",
+      "breakpoints": true
     }
   ]
 }

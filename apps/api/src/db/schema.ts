@@ -49,7 +49,6 @@ export const buildings = pgTable('buildings', {
   id: uuid('id').primaryKey().defaultRandom(),
   name: text('name').notNull(),
   address: text('address').notNull(),
-  /** Which shape the tenant app draws for the building. */
   createdAt: createdAt(),
 });
 
@@ -172,6 +171,13 @@ export const refreshTokens = pgTable(
 );
 
 // Maintenance requests -------------------------------------------------------
+
+/** Fixed-window rate-limit counts, shared by every API instance. */
+export const rateLimits = pgTable('rate_limits', {
+  key: text('key').primaryKey(),
+  count: integer('count').notNull(),
+  resetAt: timestamp('reset_at', { withTimezone: true }).notNull(),
+});
 
 export const maintenanceRequests = pgTable(
   'maintenance_requests',

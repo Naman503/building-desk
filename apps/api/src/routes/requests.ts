@@ -193,7 +193,7 @@ const dashboardRoute = createRoute({
 export function requestRoutes() {
   const app = new OpenAPIHono<AppEnv>();
   // Generous for people, tight enough to stop a runaway client or a spammer.
-  const writes = new RateLimiter(30, 60_000);
+  const writes = new RateLimiter('writes', 30, 60_000);
   const limitWrites = rateLimit(writes, (c) => `user:${c.get('user')?.id ?? 'anon'}`);
 
   app.openapi(listRoute, async (c) => {

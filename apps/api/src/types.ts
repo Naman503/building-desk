@@ -2,6 +2,7 @@ import type { Role } from '@building-desk/shared';
 import type { Db } from './db/client';
 import type { Env } from './env';
 import type { Logger } from './lib/logger';
+import type { LimitStore } from './lib/rate-limit';
 import type { RealtimeHub } from './realtime/hub';
 import type { PhotoStore } from './storage/photo-store';
 
@@ -28,6 +29,8 @@ export type Deps = {
   logger: Logger;
   realtime: RealtimeHub;
   photos: PhotoStore;
+  /** Rate-limit counts: shared through Postgres in the server, in memory in tests. */
+  limits: LimitStore;
 };
 
 export type AppEnv = {

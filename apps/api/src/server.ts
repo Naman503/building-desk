@@ -3,6 +3,7 @@ import { createApp } from './app';
 import { createDb } from './db/client';
 import { loadEnv } from './env';
 import { createLogger } from './lib/logger';
+import { PostgresLimitStore } from './lib/rate-limit';
 import { RealtimeHub } from './realtime/hub';
 import { MemoryPhotoStore, type PhotoStore, S3PhotoStore } from './storage/photo-store';
 
@@ -25,7 +26,14 @@ if (env.S3_BUCKET && env.S3_ACCESS_KEY_ID && env.S3_SECRET_ACCESS_KEY) {
   logger.warn('S3_BUCKET is not set: photos are kept in memory and lost on restart');
   photos = new MemoryPhotoStore();
 }
-const app = createApp({ db, env, logger, realtime, photos });
+const app = createApp({
+  db,
+  env,
+  logger,
+  realtime,
+  photos,
+  limits: new PostgresLimitStore(db),
+});
 
 const server = serve({ fetch: app.fetch, port: env.PORT }, (info) => {
   logger.info(`API listening on http://localhost:${info.port} (docs at /docs)`);

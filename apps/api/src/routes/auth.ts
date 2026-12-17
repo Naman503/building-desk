@@ -140,10 +140,10 @@ export function authRoutes() {
 
   // Every 15 minutes: 10 attempts per email from one IP, 20 per email from anywhere
   // (stops guessing one password from many IPs) and 30 per IP (stops spraying many emails).
-  const perAccount = new RateLimiter(10, 15 * 60_000);
-  const perEmail = new RateLimiter(20, 15 * 60_000);
-  const perIp = new RateLimiter(30, 15 * 60_000);
-  const invitesPerIp = new RateLimiter(10, 15 * 60_000);
+  const perAccount = new RateLimiter('login-account', 10, 15 * 60_000);
+  const perEmail = new RateLimiter('login-email', 20, 15 * 60_000);
+  const perIp = new RateLimiter('login-ip', 30, 15 * 60_000);
+  const invitesPerIp = new RateLimiter('invite-ip', 10, 15 * 60_000);
 
   app.use(
     '/login',
@@ -159,7 +159,8 @@ export function authRoutes() {
     const { db } = c.get('deps');
 
     const accountKey = `acct:${clientIp(c)}:${email}`;
-    const retryAfter = perAccount.hit(accountKey) ?? perEmail.hit(`email:${email}`);
+    const retryAfter =
+      (await perAccount.hit(c, accountKey)) ?? (await perEmail.hit(c, `email:${email}`));
     if (retryAfter !== null) {
       c.header('Retry-After', String(retryAfter));
       throw new HttpError(429, 'rate_limited', 'Too many attempts. Try again in a moment.');
@@ -176,7 +177,7 @@ export function authRoutes() {
       throw unauthorized('invalid_credentials', 'Email or password is incorrect');
     }
 
-    perAccount.reset(accountKey);
+    await perAccount.reset(c, accountKey);
     return c.json(await startSession(c, user.id, client), 200);
   });
 

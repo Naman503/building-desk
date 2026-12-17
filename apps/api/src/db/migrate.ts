@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { createDb } from './client';
+import { withStartupLock } from './startup-lock';
 
 export const migrationsFolder =
   process.env.MIGRATIONS_DIR ?? fileURLToPath(new URL('../../drizzle', import.meta.url));
@@ -8,7 +9,7 @@ export const migrationsFolder =
 export async function runMigrations(databaseUrl: string, folder = migrationsFolder) {
   const { db, pool } = createDb(databaseUrl);
   try {
-    await migrate(db, { migrationsFolder: folder });
+    await withStartupLock(pool, () => migrate(db, { migrationsFolder: folder }));
   } finally {
     await pool.end();
   }
