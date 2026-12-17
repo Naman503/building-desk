@@ -18,7 +18,7 @@ describe('login', () => {
     expect(res.json.refreshToken).toMatch(/^[0-9a-f-]{36}\./);
     expect(res.json.user).toMatchObject({
       role: 'tenant',
-      unit: { label: '2A', buildingName: 'Maple Court', buildingStyle: 'lowrise' },
+      unit: { label: '2A', buildingName: 'Maple Court' },
     });
     expect(res.json.user.passwordHash).toBeUndefined();
   });

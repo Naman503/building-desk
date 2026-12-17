@@ -1,11 +1,4 @@
-import {
-  BEST_TIMES,
-  BUILDING_STYLES,
-  CATEGORIES,
-  REQUEST_STATUSES,
-  ROLES,
-  URGENCIES,
-} from '@building-desk/shared';
+import { BEST_TIMES, CATEGORIES, REQUEST_STATUSES, ROLES, URGENCIES } from '@building-desk/shared';
 import { sql } from 'drizzle-orm';
 import {
   bigserial,
@@ -39,7 +32,6 @@ export const requestStatusEnum = pgEnum('request_status', REQUEST_STATUSES);
 export const categoryEnum = pgEnum('category', CATEGORIES);
 export const urgencyEnum = pgEnum('urgency', URGENCIES);
 export const bestTimeEnum = pgEnum('best_time', BEST_TIMES);
-export const buildingStyleEnum = pgEnum('building_style', BUILDING_STYLES);
 export const eventTypeEnum = pgEnum('request_event_type', [
   'created',
   'updated',
@@ -58,7 +50,6 @@ export const buildings = pgTable('buildings', {
   name: text('name').notNull(),
   address: text('address').notNull(),
   /** Which shape the tenant app draws for the building. */
-  style: buildingStyleEnum('style').notNull().default('block'),
   createdAt: createdAt(),
 });
 

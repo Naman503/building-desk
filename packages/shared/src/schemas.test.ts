@@ -1,10 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  acceptInviteBodySchema,
-  createRequestBodySchema,
-  passwordSchema,
-  userSchema,
-} from './schemas';
+import { acceptInviteBodySchema, createRequestBodySchema, passwordSchema } from './schemas';
 
 describe('passwordSchema', () => {
   it('rejects short or letters-only passwords', () => {
@@ -27,20 +22,6 @@ describe('createRequestBodySchema', () => {
     });
     expect(ok.title).toBe('Leaking tap');
     expect(createRequestBodySchema.safeParse({ ...ok, category: 'magic' }).success).toBe(false);
-  });
-});
-
-describe('userSchema', () => {
-  it('reads a profile saved before buildings had a style', () => {
-    const user = userSchema.parse({
-      id: crypto.randomUUID(),
-      email: 'ana@example.com',
-      name: 'Ana',
-      role: 'tenant',
-      unit: { id: crypto.randomUUID(), label: '2A', buildingName: 'Maple Court' },
-      buildingIds: [],
-    });
-    expect(user.unit?.buildingStyle).toBe('block');
   });
 });
 

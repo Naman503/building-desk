@@ -1,12 +1,5 @@
 import { z } from 'zod';
-import {
-  BEST_TIMES,
-  BUILDING_STYLES,
-  CATEGORIES,
-  REQUEST_STATUSES,
-  ROLES,
-  URGENCIES,
-} from './enums';
+import { BEST_TIMES, CATEGORIES, REQUEST_STATUSES, ROLES, URGENCIES } from './enums';
 
 /** Trimmed text with messages a person can act on, e.g. "Use at least 10 characters". */
 const trimmed = (min: number, max: number) =>
@@ -54,8 +47,6 @@ export const userSchema = z.object({
       id: z.uuid(),
       label: z.string(),
       buildingName: z.string(),
-      /** Defaults for profiles the app saved before buildings had a style. */
-      buildingStyle: z.enum(BUILDING_STYLES).default('block'),
     })
     .nullable(),
   buildingIds: z.array(z.uuid()),

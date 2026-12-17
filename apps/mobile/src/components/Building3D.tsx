@@ -1,4 +1,4 @@
-import type { BuildingStyle, Category } from '@building-desk/shared';
+import type { Category } from '@building-desk/shared';
 import { useIsFocused } from 'expo-router';
 import { Moon, Sun } from 'lucide-react-native';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
@@ -28,9 +28,7 @@ import Svg, {
   Line,
   LinearGradient,
   Path,
-  Pattern,
   Polygon,
-  Polyline,
   Rect,
   Stop,
 } from 'react-native-svg';
@@ -40,7 +38,6 @@ import {
   isEvening,
   LIFT_TRAVEL,
   liftCar,
-  MODELS,
   type RepairStage,
   type Shape,
   type TimeOfDay,
@@ -53,7 +50,6 @@ import { PressableScale, T } from './ui';
 
 const AnimatedPolygon = Animated.createAnimatedComponent(Polygon);
 const AnimatedPath = Animated.createAnimatedComponent(Path);
-const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
 // Colours -----------------------------------------------------------------------------------
 
@@ -86,67 +82,25 @@ type Skin = {
   glassSide: string;
 };
 
-/** Walls, roof and glass for each building, by day and in the evening. */
-const SKINS: Record<BuildingStyle, { day: Skin; evening: Skin }> = {
-  block: {
-    day: {
-      front: ['#FFFFFF', '#EFEBE4'],
-      side: '#D9D2C5',
-      roof: '#F8F6F2',
-      trim: '#1F4BFF',
-      shaft: '#C4BDAF',
-      glassFront: 'url(#glass)',
-      glassSide: 'url(#glass)',
-    },
-    evening: {
-      front: ['#2E3858', '#252E4B'],
-      side: '#1E2642',
-      roof: '#39446A',
-      trim: '#6D8BFF',
-      shaft: '#141A30',
-      glassFront: '#1B2238',
-      glassSide: '#141B33',
-    },
+/** Walls, roof and glass, by day and in the evening. */
+const SKINS: { day: Skin; evening: Skin } = {
+  day: {
+    front: ['#FFFFFF', '#EFEBE4'],
+    side: '#D9D2C5',
+    roof: '#F8F6F2',
+    trim: '#1F4BFF',
+    shaft: '#C4BDAF',
+    glassFront: 'url(#glass)',
+    glassSide: 'url(#glass)',
   },
-  lowrise: {
-    day: {
-      front: ['#C8735A', '#B3624B'],
-      side: '#A85A45',
-      roof: '#5B5F6E',
-      trim: '#7A3E2E',
-      shaft: '#8E4A38',
-      glassFront: 'url(#glass)',
-      glassSide: 'url(#glass)',
-    },
-    evening: {
-      front: ['#6E4236', '#5C3529'],
-      side: '#4E2C22',
-      roof: '#2E313B',
-      trim: '#B0705A',
-      shaft: '#3A2119',
-      glassFront: '#1B2238',
-      glassSide: '#141B33',
-    },
-  },
-  tower: {
-    day: {
-      front: ['#5E80D6', '#2F4A9A'],
-      side: '#243C82',
-      roof: '#1C2F66',
-      trim: '#9DB4F2',
-      shaft: '#243C82',
-      glassFront: '#BFD0F5',
-      glassSide: '#9FB3E8',
-    },
-    evening: {
-      front: ['#2A3F7E', '#1A2A5C'],
-      side: '#16244F',
-      roof: '#101C40',
-      trim: '#6D8BFF',
-      shaft: '#16244F',
-      glassFront: '#1B2A5A',
-      glassSide: '#18264F',
-    },
+  evening: {
+    front: ['#2E3858', '#252E4B'],
+    side: '#1E2642',
+    roof: '#39446A',
+    trim: '#6D8BFF',
+    shaft: '#141A30',
+    glassFront: '#1B2238',
+    glassSide: '#141B33',
   },
 };
 
@@ -308,34 +262,6 @@ function TechPart({
 // The picture -------------------------------------------------------------------------------
 
 function Roof({ shape, skin }: { shape: Shape; skin: Skin }) {
-  const { model } = shape;
-  if (model.roof === 'pitched') {
-    const p = shape.pitched;
-    return (
-      <G>
-        <Rect
-          x={p.chimney.x - 5}
-          y={p.chimney.y - 14}
-          width={10}
-          height={16}
-          fill={model.style === 'lowrise' ? '#9E5240' : skin.side}
-        />
-        <Polygon points={p.back} fill="#474B58" />
-        <Polygon points={p.front} fill={skin.roof} />
-        <Polygon points={p.gable} fill={skin.side} />
-        <Polyline points={p.eaves} fill="none" stroke={skin.trim} strokeWidth={2} />
-        <Line
-          x1={p.ridge.from.x}
-          y1={p.ridge.from.y}
-          x2={p.ridge.to.x}
-          y2={p.ridge.to.y}
-          stroke="#2E313B"
-          strokeWidth={2.5}
-          strokeLinecap="round"
-        />
-      </G>
-    );
-  }
   return (
     <Polygon
       points={shape.roof}
@@ -395,15 +321,13 @@ function ConfettiPiece({
 }
 
 /**
- * The tenant's building, drawn in 3D. Each building style has its own shape (a block, a brick
- * low-rise, a glass tower); the sky follows the clock through sunrise, day, dusk and night; the
+ * The tenant's building, drawn in 3D. The sky follows the clock through sunrise, day, dusk and night; the
  * lift runs. With a repair under way the picture tells its story: a pin over the flat when it
  * is reported, the technician walking in, sparks while it is fixed, and a green window with a
  * little confetti once it is done. Tap it to zoom to the tenant's floor.
  */
 export function Building3D({
   buildingName,
-  buildingStyle = 'block',
   flatLabel,
   note,
   stage = null,
@@ -411,7 +335,6 @@ export function Building3D({
   height = 200,
 }: {
   buildingName: string;
-  buildingStyle?: BuildingStyle;
   flatLabel?: string | null;
   note?: string;
   stage?: RepairStage | null;
@@ -424,26 +347,21 @@ export function Building3D({
   const clock = timeOfDay(new Date(), theme.dark);
   const tod: TimeOfDay = nightChoice === null ? clock : nightChoice ? 'night' : 'day';
   const evening = isEvening(tod);
-  const model = MODELS[buildingStyle];
-  const spot = flatSpot(flatLabel, model);
+  const spot = flatSpot(flatLabel);
   const floor = spot?.floor ?? 0;
   const column = spot?.column ?? 0;
-  const shape = useMemo(
-    () => buildingShape(model, floor ? { floor, column } : null),
-    [model, floor, column],
-  );
-  const skin = SKINS[buildingStyle][evening ? 'evening' : 'day'];
+  const shape = useMemo(() => buildingShape(floor ? { floor, column } : null), [floor, column]);
+  const skin = SKINS[evening ? 'evening' : 'day'];
   const mine = shape.frontWindows.find((w) => w.mine);
 
   // The loops pause while another screen covers this one.
   const focused = useIsFocused();
-  const lift = useLoop(4200, focused && model.lift);
+  const lift = useLoop(4200, focused);
   const pulse = useLoop(1400, focused && stage !== 'fixed', false);
   const sway = useLoop(7000, focused);
   const twinkle = useLoop(2600, focused && evening);
   const walk = useLoop(3200, focused && stage === 'coming', false);
   const spark = useLoop(500, focused && stage === 'working');
-  const blink = useLoop(1200, focused && model.roof === 'antenna');
   const confetti = useOnce(stage === 'fixed' ? `${flatLabel}-fixed` : null, 1600);
 
   const liftGeometry = shape.lift;
@@ -458,7 +376,6 @@ export function Building3D({
     opacity: interpolate(twinkle.value, [0, 1], [1, 0.35]),
   }));
   const sparkProps = useAnimatedProps(() => ({ opacity: 0.35 + spark.value * 0.65 }));
-  const blinkProps = useAnimatedProps(() => ({ opacity: blink.value > 0.5 ? 1 : 0.25 }));
   const swayStyle = useAnimatedStyle(() => ({
     transform: [
       { perspective: 900 },
@@ -520,14 +437,6 @@ export function Building3D({
           <Stop offset="0" stopColor="#E6EDFF" />
           <Stop offset="1" stopColor="#B7C8F2" />
         </LinearGradient>
-        <Pattern id="brick" width="10" height="6" patternUnits="userSpaceOnUse">
-          <Rect width="10" height="6" fill={skin.front[0]} />
-          <Path
-            d="M0 5.5h10M5 0v2.8M0 2.8h10M10 2.8v2.7M0 2.8v2.7"
-            stroke="rgba(0,0,0,0.12)"
-            strokeWidth={0.7}
-          />
-        </Pattern>
       </Defs>
       <Rect x="0" y="0" width={VIEW.width} height={VIEW.height} fill="url(#sky)" />
 
@@ -575,41 +484,15 @@ export function Building3D({
         <Circle key={`${t.x}-${t.y}`} cx={t.x} cy={t.y} r={t.r} fill={TREE[tod]} />
       ))}
 
-      <Polygon
-        points={shape.front}
-        fill={buildingStyle === 'lowrise' ? 'url(#brick)' : 'url(#front)'}
-      />
+      <Polygon points={shape.front} fill="url(#front)" />
       <Polygon points={shape.side} fill={skin.side} />
       <Roof shape={shape} skin={skin} />
-      {model.roof === 'antenna' ? (
-        <G>
-          <Line
-            x1={shape.antenna.from.x}
-            y1={shape.antenna.from.y}
-            x2={shape.antenna.to.x}
-            y2={shape.antenna.to.y}
-            stroke={skin.trim}
-            strokeWidth={2}
-          />
-          <AnimatedCircle
-            cx={shape.antenna.to.x}
-            cy={shape.antenna.to.y - 1}
-            r={2.6}
-            fill="#FF4D4F"
-            animatedProps={blinkProps}
-          />
-        </G>
-      ) : null}
-      {shape.shaft ? (
-        <G>
-          <Polygon points={shape.shaft} fill={skin.shaft} />
-          <AnimatedPath
-            animatedProps={liftProps}
-            fill="#6D8BFF"
-            d={liftCar(LIFT_TRAVEL.from, liftGeometry)}
-          />
-        </G>
-      ) : null}
+      <Polygon points={shape.shaft} fill={skin.shaft} />
+      <AnimatedPath
+        animatedProps={liftProps}
+        fill="#6D8BFF"
+        d={liftCar(LIFT_TRAVEL.from, liftGeometry)}
+      />
 
       {shape.sideWindows.map((w) => (
         <Polygon
@@ -622,22 +505,15 @@ export function Building3D({
       {shape.frontWindows.map((w, i) => {
         if (w.mine && stage !== null) return null;
         const fill = w.mine ? MINE : evening && w.lit ? LIT : skin.glassFront;
-        return (
-          <G key={w.points}>
-            {evening && w.lit && i % 7 === 0 ? (
-              <AnimatedPolygon points={w.points} fill={LIT} animatedProps={twinkleProps} />
-            ) : (
-              <Polygon points={w.points} fill={fill} />
-            )}
-            {buildingStyle === 'lowrise' && w.floor > 1 ? (
-              <Polyline
-                points={`${w.base[0].x - 2},${w.base[0].y + 4} ${w.base[1].x + 2},${w.base[1].y + 4}`}
-                stroke="#2E313B"
-                strokeWidth={1.6}
-                fill="none"
-              />
-            ) : null}
-          </G>
+        return evening && w.lit && i % 7 === 0 ? (
+          <AnimatedPolygon
+            key={w.points}
+            points={w.points}
+            fill={LIT}
+            animatedProps={twinkleProps}
+          />
+        ) : (
+          <Polygon key={w.points} points={w.points} fill={fill} />
         );
       })}
       <Polygon points={shape.door} fill={evening ? LIT : BRAND} />

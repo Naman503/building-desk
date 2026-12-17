@@ -18,7 +18,6 @@ export async function loadAuthUser(db: DbOrTx, userId: string): Promise<AuthUser
         label: units.label,
         buildingId: units.buildingId,
         buildingName: buildings.name,
-        buildingStyle: buildings.style,
       })
       .from(tenancies)
       .innerJoin(units, eq(units.id, tenancies.unitId))
@@ -52,7 +51,6 @@ export function toPublicUser(u: AuthUser) {
           id: u.unit.id,
           label: u.unit.label,
           buildingName: u.unit.buildingName,
-          buildingStyle: u.unit.buildingStyle,
         }
       : null,
     buildingIds: u.buildingIds,

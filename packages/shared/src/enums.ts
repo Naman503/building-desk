@@ -42,8 +42,6 @@ export const BEST_TIMES = ['morning', 'afternoon', 'evening', 'any'] as const;
 export type BestTime = (typeof BEST_TIMES)[number];
 
 /** The shape the tenant app draws for a building. */
-export const BUILDING_STYLES = ['lowrise', 'block', 'tower'] as const;
-export type BuildingStyle = (typeof BUILDING_STYLES)[number];
 
 export const STATUS_LABELS: Record<RequestStatus, string> = {
   open: 'Open',

@@ -66,7 +66,6 @@ export function ConfirmFixCard({ request: r }: { request: RequestSummary }) {
       {fresh && user.unit ? (
         <Building3D
           buildingName={user.unit.buildingName}
-          buildingStyle={user.unit.buildingStyle}
           flatLabel={user.unit.label}
           note="fixed"
           stage="fixed"

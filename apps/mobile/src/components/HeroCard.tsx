@@ -33,7 +33,6 @@ export function HeroCard({ request: r }: { request: RequestSummary }) {
     >
       <Building3D
         buildingName={user.unit?.buildingName ?? 'Your building'}
-        buildingStyle={user.unit?.buildingStyle}
         flatLabel={user.unit?.label}
         stage={repairStage(r.status)}
         category={r.category}

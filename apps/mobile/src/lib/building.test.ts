@@ -1,11 +1,10 @@
-import { BUILDING_STYLES } from '@building-desk/shared';
 import {
   buildingShape,
   flatSpot,
   isEvening,
   LIFT_TRAVEL,
   liftCar,
-  MODELS,
+  MODEL,
   repairStage,
   timeOfDay,
   VIEW,
@@ -21,8 +20,7 @@ describe('flatSpot', () => {
 
   it('wraps floors and windows onto the ones the building has', () => {
     expect(flatSpot('7C')?.floor).toBe(2);
-    expect(flatSpot('5A', MODELS.lowrise)).toEqual({ floor: 2, column: 0 });
-    expect(flatSpot('9D', MODELS.tower)).toEqual({ floor: 9, column: 0 });
+    expect(flatSpot('5E')).toEqual({ floor: 5, column: 0 });
   });
 
   it('gives up on labels without a number', () => {
@@ -32,22 +30,21 @@ describe('flatSpot', () => {
 });
 
 describe('buildingShape', () => {
-  it.each(BUILDING_STYLES)('draws a full window grid for %s', (style) => {
-    const m = MODELS[style];
-    const shape = buildingShape(m, null);
-    expect(shape.frontWindows).toHaveLength(m.floors * m.columns);
-    expect(shape.sideWindows).toHaveLength(m.floors * m.sideColumns);
+  it('draws a full window grid', () => {
+    const shape = buildingShape(null);
+    expect(shape.frontWindows).toHaveLength(MODEL.floors * MODEL.columns);
+    expect(shape.sideWindows).toHaveLength(MODEL.floors * MODEL.sideColumns);
   });
 
   it('marks exactly the tenant’s window', () => {
-    const grid = buildingShape(MODELS.block, { floor: 3, column: 1 }).frontWindows;
+    const grid = buildingShape({ floor: 3, column: 1 }).frontWindows;
     expect(grid.filter((w) => w.mine)).toHaveLength(1);
     // Rows run from the ground up, four windows a row: floor 3, window 2 is index 9.
     expect(grid.findIndex((w) => w.mine)).toBe(9);
   });
 
-  it.each(BUILDING_STYLES)('keeps every window of %s inside the drawing', (style) => {
-    const shape = buildingShape(MODELS[style], null);
+  it('keeps every window inside the drawing', () => {
+    const shape = buildingShape(null);
     for (const w of [...shape.frontWindows, ...shape.sideWindows]) {
       for (const pair of w.points.split(' ')) {
         const [x, y] = pair.split(',').map(Number);
@@ -58,16 +55,11 @@ describe('buildingShape', () => {
       }
     }
   });
-
-  it('gives the glass tower no lift shaft', () => {
-    expect(buildingShape(MODELS.tower, null).shaft).toBeNull();
-    expect(buildingShape(MODELS.block, null).shaft).not.toBeNull();
-  });
 });
 
 describe('liftCar', () => {
   it('moves up the wall as the height grows', () => {
-    const g = buildingShape(MODELS.block, null).lift;
+    const g = buildingShape(null).lift;
     const firstY = (d: string) => Number(d.slice(1).split(' ')[0]?.split(',')[1]);
     expect(firstY(liftCar(LIFT_TRAVEL.to, g))).toBeLessThan(firstY(liftCar(LIFT_TRAVEL.from, g)));
   });

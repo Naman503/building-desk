@@ -1,4 +1,4 @@
-import type { BuildingStyle, RequestStatus } from '@building-desk/shared';
+import type { RequestStatus } from '@building-desk/shared';
 
 /**
  * Geometry for the isometric building on the home screen, in a 340 × 210 drawing. The front
@@ -13,7 +13,6 @@ export const VIEW = { width: 340, height: 210 } as const;
 type Area = { a0: number; a1: number; h0: number; h1: number; gapA: number; gapH: number };
 
 export type Model = {
-  style: BuildingStyle;
   /** Front wall width, side wall depth and height, in drawing units. */
   W: number;
   D: number;
@@ -25,59 +24,21 @@ export type Model = {
   sideColumns: number;
   front: Area;
   side: Area;
-  /** The tower's side is glass, so it has no lift shaft. */
-  lift: boolean;
   door: { a0: number; a1: number; h: number };
-  roof: 'flat' | 'pitched' | 'antenna';
 };
 
-/** One shape per building style: a mid-rise block, a brick low-rise and a glass tower. */
-export const MODELS: Record<BuildingStyle, Model> = {
-  block: {
-    style: 'block',
-    W: 80,
-    D: 54,
-    H: 112,
-    C: { x: 170, y: 192 },
-    floors: 5,
-    columns: 4,
-    sideColumns: 3,
-    front: { a0: 0.04, a1: 0.96, h0: 0.16, h1: 1, gapA: 0.4, gapH: 0.4 },
-    side: { a0: 0.26, a1: 0.96, h0: 0.16, h1: 1, gapA: 0.4, gapH: 0.4 },
-    lift: true,
-    door: { a0: 0.42, a1: 0.58, h: 0.12 },
-    roof: 'flat',
-  },
-  lowrise: {
-    style: 'lowrise',
-    W: 108,
-    D: 62,
-    H: 80,
-    C: { x: 176, y: 196 },
-    floors: 3,
-    columns: 4,
-    sideColumns: 3,
-    front: { a0: 0.1, a1: 0.9, h0: 0.08, h1: 0.96, gapA: 0.35, gapH: 0.5 },
-    side: { a0: 0.28, a1: 0.95, h0: 0.08, h1: 0.96, gapA: 0.35, gapH: 0.5 },
-    lift: true,
-    door: { a0: 0.42, a1: 0.58, h: 0.16 },
-    roof: 'pitched',
-  },
-  tower: {
-    style: 'tower',
-    W: 52,
-    D: 40,
-    H: 140,
-    C: { x: 178, y: 204 },
-    floors: 10,
-    columns: 3,
-    sideColumns: 2,
-    front: { a0: 0.05, a1: 0.95, h0: 0.06, h1: 0.98, gapA: 0.12, gapH: 0.25 },
-    side: { a0: 0.05, a1: 0.95, h0: 0.06, h1: 0.98, gapA: 0.12, gapH: 0.25 },
-    lift: false,
-    door: { a0: 0.36, a1: 0.64, h: 0.06 },
-    roof: 'antenna',
-  },
+/** The building: a five-storey block with a lift on its side. */
+export const MODEL: Model = {
+  W: 80,
+  D: 54,
+  H: 112,
+  C: { x: 170, y: 192 },
+  floors: 5,
+  columns: 4,
+  sideColumns: 3,
+  front: { a0: 0.04, a1: 0.96, h0: 0.16, h1: 1, gapA: 0.4, gapH: 0.4 },
+  side: { a0: 0.26, a1: 0.96, h0: 0.16, h1: 1, gapA: 0.4, gapH: 0.4 },
+  door: { a0: 0.42, a1: 0.58, h: 0.12 },
 };
 
 export const toPoints = (pts: Pt[]) =>
@@ -92,8 +53,6 @@ export type Window = {
   points: string;
   centre: Pt;
   top: number;
-  /** Bottom-left and bottom-right corners, for a balcony rail. */
-  base: [Pt, Pt];
   floor: number;
   lit: boolean;
   mine: boolean;
@@ -124,7 +83,8 @@ export function liftCar(height: number, g: LiftGeometry): string {
 export type Shape = ReturnType<typeof buildingShape>;
 
 /** Everything the drawing needs for one building, with the tenant's flat marked. */
-export function buildingShape(m: Model, mine: { floor: number; column: number } | null) {
+export function buildingShape(mine: { floor: number; column: number } | null) {
+  const m = MODEL;
   const { C, W, D, H } = m;
   const P0: Pt = { x: C.x - W, y: C.y - W / 2 };
   const R: Pt = { x: C.x + D, y: C.y - D / 2 };
@@ -157,7 +117,6 @@ export function buildingShape(m: Model, mine: { floor: number; column: number } 
           points: toPoints(pts),
           centre: centre(pts),
           top: Math.min(...pts.map((p) => p.y)),
-          base: [pts[0] as Pt, pts[1] as Pt],
           floor: f + 1,
           lit: litAt(out.length + 1, seed),
           mine: wall === 'front' && mine?.floor === f + 1 && mine.column === col,
@@ -167,30 +126,14 @@ export function buildingShape(m: Model, mine: { floor: number; column: number } 
     return out;
   };
 
-  // A pitched roof: the ridge runs front to back, halfway across, with a chimney on it.
-  const ridge = 30;
-  const [A, B, Rt, Qt] = top as [Pt, Pt, Pt, Pt];
-  const M1 = { x: (A.x + Qt.x) / 2, y: (A.y + Qt.y) / 2 - ridge };
-  const M2 = { x: (B.x + Rt.x) / 2, y: (B.y + Rt.y) / 2 - ridge };
-  const roofCentre = centre(top);
-
   return {
     model: m,
     front: toPoints([P0, C, up(C), up(P0)]),
     side: toPoints([C, R, up(R), up(C)]),
     roof: toPoints(top),
-    pitched: {
-      back: toPoints([M1, M2, Rt, Qt]),
-      front: toPoints([A, B, M2, M1]),
-      gable: toPoints([B, Rt, M2]),
-      eaves: toPoints([A, B, Rt]),
-      ridge: { from: M1, to: M2 },
-      chimney: { x: M1.x + (M2.x - M1.x) * 0.25, y: M1.y + (M2.y - M1.y) * 0.25 },
-    },
-    antenna: { from: roofCentre, to: { x: roofCentre.x, y: roofCentre.y - 22 } },
     door: toPoints(patch('front', m.door.a0, m.door.a1, 0, m.door.h)),
     doorStep: on('front', (m.door.a0 + m.door.a1) / 2, 0),
-    shaft: m.lift ? toPoints(patch('side', SHAFT.a0, SHAFT.a1, SHAFT.bottom, SHAFT.top)) : null,
+    shaft: toPoints(patch('side', SHAFT.a0, SHAFT.a1, SHAFT.bottom, SHAFT.top)),
     lift: { cx: C.x, cy: C.y, dx: R.x - C.x, dy: R.y - C.y, H } satisfies LiftGeometry,
     frontWindows: grid('front', m.front, m.columns, 7),
     sideWindows: grid('side', m.side, m.sideColumns, 3),
@@ -214,7 +157,7 @@ export function buildingShape(m: Model, mine: { floor: number; column: number } 
  */
 export function flatSpot(
   label: string | null | undefined,
-  m: Pick<Model, 'floors' | 'columns'> = MODELS.block,
+  m: Pick<Model, 'floors' | 'columns'> = MODEL,
 ): { floor: number; column: number } | null {
   const match = label?.match(/(\d+)\s*([a-z])?/i);
   if (!match?.[1]) return null;
