@@ -1,12 +1,13 @@
 import type { Attachment, RequestDetail } from '@building-desk/shared';
 import { Image } from 'expo-image';
-import { ImagePlus, X } from 'lucide-react-native';
+import { ImageDown, ImagePlus, X } from 'lucide-react-native';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, Alert, Modal, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { currentAccessToken, onSessionChange, refreshSession } from '../lib/api';
 import { apiBaseUrl } from '../lib/config';
 import { timeAgo } from '../lib/format';
+import { useDataSaver } from '../lib/network';
 import { type OutboxPhoto, PhotosNotSent } from '../lib/outbox';
 import { deletePhotos, type PickSource, photoLimit, pickPhotos } from '../lib/photos';
 import { useAddPhotos, withUploadKeys } from '../lib/queries';
@@ -24,6 +25,7 @@ const useAccessToken = () => useSyncExternalStore(onSessionChange, currentAccess
  * A failed load refreshes the session and tries once more by itself, since the usual cause is
  * a token that expired while the screen was open. Only then does it ask for a tap.
  * With `onPress`, the photo is one button: it opens the photo, or retries if it did not load.
+ * With `deferred` (data saver), nothing is downloaded until the tenant taps the tile.
  */
 function RemotePhoto({
   requestId,
@@ -32,6 +34,7 @@ function RemotePhoto({
   style,
   onPress,
   label,
+  deferred = false,
 }: {
   requestId: string;
   photo: Attachment;
@@ -39,11 +42,13 @@ function RemotePhoto({
   style: object;
   onPress?: () => void;
   label?: string;
+  deferred?: boolean;
 }) {
   const { c } = useTheme();
   const token = useAccessToken();
   const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);
+  const [wanted, setWanted] = useState(!deferred);
   const retriedOnce = useRef(false);
 
   useEffect(() => {
@@ -65,6 +70,32 @@ function RemotePhoto({
     void retry();
   };
 
+  if (!wanted) {
+    return (
+      <Pressable
+        onPress={() => setWanted(true)}
+        accessibilityRole="button"
+        accessibilityLabel={`${label ? `${label}. ` : ''}Not loaded, to save data. Tap to load.`}
+        style={[
+          style,
+          {
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 4,
+            backgroundColor: c.sunken,
+            borderWidth: 1,
+            borderColor: c.line,
+            borderStyle: 'dashed',
+          },
+        ]}
+      >
+        <ImageDown size={20} color={c.muted} />
+        <T v="caption" color="muted" style={{ textAlign: 'center' }}>
+          Tap to load
+        </T>
+      </Pressable>
+    );
+  }
   if (failed || !token) {
     return (
       <Pressable
@@ -110,6 +141,7 @@ function RemotePhoto({
 }
 
 export function Photos({ request: r }: { request: RequestDetail }) {
+  const { saving } = useDataSaver();
   const theme = useTheme();
   const add = useAddPhotos(r.id);
   const [preparing, setPreparing] = useState(false);
@@ -159,7 +191,7 @@ export function Photos({ request: r }: { request: RequestDetail }) {
     setPreparing(true);
     let picked: Awaited<ReturnType<typeof pickPhotos>> = null;
     try {
-      picked = await pickPhotos(source, photoLimit - r.attachments.length - unsent.length);
+      picked = await pickPhotos(source, photoLimit - r.attachments.length - unsent.length, saving);
     } catch {
       Alert.alert('Could not add that photo', 'Try another one, or take a new photo.');
     } finally {
@@ -275,6 +307,7 @@ export function Photos({ request: r }: { request: RequestDetail }) {
               style={{ width: 100, height: 100, borderRadius: 18 }}
               onPress={() => setViewing(a)}
               label={`Photo ${i + 1}, added by ${a.uploadedBy.name} ${timeAgo(a.createdAt)}`}
+              deferred={saving}
             />
           ))}
         </View>

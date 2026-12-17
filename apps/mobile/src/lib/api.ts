@@ -6,6 +6,7 @@ import {
 } from '@building-desk/shared';
 import * as SecureStore from 'expo-secure-store';
 import { apiBaseUrl } from './config';
+import { recordResponseTime } from './connection';
 
 /** An error the API described with application/problem+json, or a network failure (status 0). */
 export class ApiError extends Error {
@@ -64,6 +65,7 @@ async function setSession(session: TokenResponse | null) {
     await SecureStore.deleteItemAsync(REFRESH_KEY, secureOptions);
     await SecureStore.deleteItemAsync(USER_KEY, secureOptions);
   }
+  if (!session) lastRead.clear();
   for (const l of listeners) l(session);
 }
 
@@ -85,8 +87,12 @@ export async function storedUser(): Promise<User | null> {
 async function request(path: string, init: RequestInit, timeoutMs = TIMEOUT_MS): Promise<Response> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const started = Date.now();
   try {
-    return await fetch(`${apiBaseUrl()}${path}`, { ...init, signal: controller.signal });
+    const res = await fetch(`${apiBaseUrl()}${path}`, { ...init, signal: controller.signal });
+    // Small reads tell how fast the connection is; uploads would make it look slower than it is.
+    if (!(init.body instanceof FormData)) recordResponseTime(Date.now() - started);
+    return res;
   } catch {
     throw new ApiError(
       0,
@@ -212,12 +218,22 @@ type Options = {
   timeoutMs?: number;
 };
 
+/**
+ * The last body of each read, with its ETag, so the server can answer "not modified" with an
+ * empty 304 instead of sending the same data again. Kept in memory only and cleared on sign-out.
+ */
+const lastRead = new Map<string, { etag: string; body: unknown }>();
+const LAST_READ_LIMIT = 50;
+
 export async function api<T>(path: string, opts: Options = {}, retried = false): Promise<T> {
   if (!accessToken && !retried) await refreshSession();
   const headers: Record<string, string> = { ...opts.headers };
   if (accessToken) headers.authorization = `Bearer ${accessToken}`;
   const isForm = opts.body instanceof FormData;
   if (opts.body !== undefined && !isForm) headers['content-type'] = 'application/json';
+  const isRead = (opts.method ?? 'GET') === 'GET';
+  const known = isRead ? lastRead.get(path) : undefined;
+  if (known) headers['if-none-match'] = known.etag;
 
   const res = await request(
     `/v1${path}`,
@@ -236,7 +252,16 @@ export async function api<T>(path: string, opts: Options = {}, retried = false):
     const session = await refreshSession();
     if (session) return api<T>(path, opts, true);
   }
+  if (res.status === 304 && known) return known.body as T;
   if (!res.ok) throw await parseError(res);
   if (res.status === 204) return undefined as T;
-  return (await res.json()) as T;
+  const body = (await res.json()) as T;
+  const etag = isRead ? res.headers.get('etag') : null;
+  if (etag) {
+    lastRead.delete(path);
+    lastRead.set(path, { etag, body });
+    // Oldest first: drop the reads not made for longest.
+    if (lastRead.size > LAST_READ_LIMIT) lastRead.delete(lastRead.keys().next().value as string);
+  }
+  return body;
 }

@@ -6,6 +6,7 @@ import { FlatList, RefreshControl, View } from 'react-native';
 import Animated, { FadeInDown, LinearTransition } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ConfirmFixCard } from '../../components/ConfirmFixCard';
+import { DataSaverNotice } from '../../components/DataSaver';
 import { DrawnAvatar, Spot } from '../../components/Drawings';
 import { HeroCard } from '../../components/HeroCard';
 import { categoryIcon } from '../../components/icons';
@@ -241,7 +242,9 @@ export default function MyRequestsScreen() {
             </PressableScale>
             {query.isError && (hero !== null || rest.length > 0) ? (
               <StaleNotice onRetry={() => void query.refetch()} />
-            ) : null}
+            ) : (
+              <DataSaverNotice />
+            )}
             {outbox.items.map((item) => (
               <OutboxRow key={item.key} item={item} outbox={outbox} />
             ))}

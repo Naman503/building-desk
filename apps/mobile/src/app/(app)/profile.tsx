@@ -1,10 +1,11 @@
 import Constants from 'expo-constants';
-import { Building2, LogOut, Mail, Moon } from 'lucide-react-native';
+import { Building2, Gauge, LogOut, Mail, Moon } from 'lucide-react-native';
 import { type ReactNode, useState } from 'react';
 import { Alert, ScrollView, View } from 'react-native';
 import { DrawnAvatar } from '../../components/Drawings';
-import { Button, Card, IconTile, T } from '../../components/ui';
+import { Button, Card, IconTile, Segmented, T } from '../../components/ui';
 import { useAuth, useUser } from '../../lib/auth';
+import { useDataSaver } from '../../lib/network';
 import { useOutbox } from '../../lib/offline';
 import { useTheme } from '../../lib/theme';
 
@@ -22,7 +23,14 @@ function Row({ icon, label, value }: { icon: ReactNode; label: string; value: st
   );
 }
 
+const DATA_SAVER = [
+  { key: 'auto', label: 'Auto' },
+  { key: 'on', label: 'On' },
+  { key: 'off', label: 'Off' },
+] as const;
+
 export default function ProfileScreen() {
+  const dataSaver = useDataSaver();
   const user = useUser();
   const { signOut } = useAuth();
   const theme = useTheme();
@@ -77,6 +85,24 @@ export default function ProfileScreen() {
           label="Appearance"
           value={`${theme.dark ? 'Night shift (dark)' : 'Daylight (light)'}, follows your phone`}
         />
+      </Card>
+      <Card style={{ gap: 14 }}>
+        <View style={{ flexDirection: 'row', gap: 14, alignItems: 'center' }}>
+          <IconTile icon={Gauge} tone="neutral" size={40} />
+          <View style={{ flex: 1, gap: 2 }}>
+            <T v="bodyStrong" accessibilityRole="header">
+              Data saver
+            </T>
+            <T v="small" color="muted">
+              {dataSaver.mode === 'auto'
+                ? `Turns on by itself on a slow connection${dataSaver.saving ? ' (on now)' : ''}.`
+                : dataSaver.mode === 'on'
+                  ? 'Photos load when you tap them and are sent smaller.'
+                  : 'Everything loads as usual, even on a slow connection.'}
+            </T>
+          </View>
+        </View>
+        <Segmented options={DATA_SAVER} value={dataSaver.mode} onChange={dataSaver.setMode} />
       </Card>
       <Button
         title="Sign out"

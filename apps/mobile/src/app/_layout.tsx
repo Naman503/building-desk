@@ -6,6 +6,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { AdaptiveRefresh, FRESH_MS } from '../components/DataSaver';
 import { SpinningLogo } from '../components/Logo';
 import { ApiError } from '../lib/api';
 import { AuthProvider, useAuth } from '../lib/auth';
@@ -21,7 +22,7 @@ function makeQueryClient() {
   return new QueryClient({
     defaultOptions: {
       queries: {
-        staleTime: 15_000,
+        staleTime: FRESH_MS.normal,
         // Client errors will not fix themselves on retry; network blips might.
         retry: (count, err) =>
           count < 2 && !(err instanceof ApiError && err.status >= 400 && err.status < 500),
@@ -64,6 +65,7 @@ function RootStack() {
   return (
     <>
       {signedIn ? <LiveUpdates /> : null}
+      {signedIn ? <AdaptiveRefresh /> : null}
       <Stack screenOptions={{ headerShown: false }}>
         <Stack.Protected guard={signedIn}>
           <Stack.Screen name="(app)" />

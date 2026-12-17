@@ -17,7 +17,7 @@ import * as Crypto from 'expo-crypto';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { Plus, Send, X } from 'lucide-react-native';
+import { Gauge, Plus, Send, X } from 'lucide-react-native';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -41,6 +41,7 @@ import { ProblemHelp } from '../../components/ProblemHelp';
 import { Button, Chip, FormError, PressableScale, T, TextField } from '../../components/ui';
 import { ApiError } from '../../lib/api';
 import { detailChips, hasDetail, ROOMS, roomFor, toggleDetail } from '../../lib/details';
+import { useDataSaver } from '../../lib/network';
 import { reportSkippedPhotos, useOutbox } from '../../lib/offline';
 import { type OutboxPhoto, PhotosNotSent } from '../../lib/outbox';
 import {
@@ -304,6 +305,7 @@ function Summary({
 }
 
 export default function NewRequestScreen() {
+  const { saving } = useDataSaver();
   const theme = useTheme();
   const { c } = theme;
   const insets = useSafeAreaInsets();
@@ -359,7 +361,7 @@ export default function NewRequestScreen() {
   async function addPhotos(source: PickSource) {
     setPreparing(true);
     try {
-      const picked = await pickPhotos(source, photoLimit - photos.length);
+      const picked = await pickPhotos(source, photoLimit - photos.length, saving);
       if (picked) setPhotos((current) => [...current, ...picked].slice(0, photoLimit));
     } catch {
       Alert.alert('Could not add that photo', 'Try another one, or take a new photo.');
@@ -807,6 +809,14 @@ export default function NewRequestScreen() {
               Location and camera details are removed from photos.
             </T>
           </View>
+          {saving ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Gauge size={16} color={c.muted} />
+              <T v="small" color="muted" style={{ flexShrink: 1 }}>
+                Data saver is on: photos are sent smaller, and after your report.
+              </T>
+            </View>
+          ) : null}
         </Group>
 
         <View

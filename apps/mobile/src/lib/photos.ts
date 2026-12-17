@@ -10,7 +10,14 @@ import { api } from './api';
 export type LocalPhoto = { uri: string; width: number; height: number };
 
 /** The longest side sent. The server keeps at most 2048 px, so sending more only costs data. */
-const MAX_SIDE = 2048;
+/**
+ * How photos are saved before sending. With data saver on they are smaller and more compressed:
+ * about a quarter of the bytes, still sharp enough to show the technician the problem.
+ */
+const QUALITY = {
+  normal: { maxSide: 2048, compress: 0.85 },
+  saver: { maxSide: 1280, compress: 0.6 },
+} as const;
 
 /**
  * Photos waiting to be sent live here rather than in the picker's cache, which iOS may empty
@@ -30,7 +37,11 @@ export type PickSource = 'camera' | 'library';
  * photos from an iPhone camera are accepted, and resizing keeps uploads small on mobile data.
  * Returns null when the tenant cancels or does not allow the camera.
  */
-export async function pickPhotos(source: PickSource, limit: number): Promise<LocalPhoto[] | null> {
+export async function pickPhotos(
+  source: PickSource,
+  limit: number,
+  saveData = false,
+): Promise<LocalPhoto[] | null> {
   const options: ImagePicker.ImagePickerOptions = {
     mediaTypes: ['images'],
     quality: 1,
@@ -54,7 +65,8 @@ export async function pickPhotos(source: PickSource, limit: number): Promise<Loc
   // If one fails, the ones already converted are deleted, since nobody will own them.
   const converted: LocalPhoto[] = [];
   try {
-    for (const asset of result.assets.slice(0, limit)) converted.push(await toJpeg(asset));
+    for (const asset of result.assets.slice(0, limit))
+      converted.push(await toJpeg(asset, QUALITY[saveData ? 'saver' : 'normal']));
   } catch (err) {
     deletePhotos(converted.map((p) => p.uri));
     throw err;
@@ -62,8 +74,11 @@ export async function pickPhotos(source: PickSource, limit: number): Promise<Loc
   return converted;
 }
 
-async function toJpeg(asset: ImagePicker.ImagePickerAsset): Promise<LocalPhoto> {
-  const scale = Math.min(1, MAX_SIDE / Math.max(asset.width, asset.height));
+async function toJpeg(
+  asset: ImagePicker.ImagePickerAsset,
+  quality: { maxSide: number; compress: number },
+): Promise<LocalPhoto> {
+  const scale = Math.min(1, quality.maxSide / Math.max(asset.width, asset.height));
   const context = ImageManipulator.manipulate(asset.uri);
   if (scale < 1) {
     context.resize({
@@ -72,7 +87,7 @@ async function toJpeg(asset: ImagePicker.ImagePickerAsset): Promise<LocalPhoto> 
     });
   }
   const image = await context.renderAsync();
-  const saved = await image.saveAsync({ format: SaveFormat.JPEG, compress: 0.85 });
+  const saved = await image.saveAsync({ format: SaveFormat.JPEG, compress: quality.compress });
 
   const kept = new File(folder(), `${Crypto.randomUUID()}.jpg`);
   await new File(saved.uri).move(kept);
