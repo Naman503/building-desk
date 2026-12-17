@@ -3,11 +3,11 @@
 [k6](https://k6.io) scenarios, run in Docker against the compose stack. Results and what
 they mean are in [docs/performance.md](../docs/performance.md).
 
-| Scenario | What it does |
-|---|---|
-| `api.js` | A normal busy hour: 200 tenants listing, opening, commenting on and reporting requests, plus 12 staff on lists and the dashboard. Fails if more than 1% of requests fail, reads p95 ≥ 300 ms or writes p95 ≥ 500 ms. |
-| `stress.js` | Raises the request rate from 50 to 1,600 a second, to find where the API slows down. |
-| `photos.js` | 30 tenants uploading 600 KB photos while 150 browse: shows whether photo processing slows everyone else down. |
+| Scenario    | What it does                                                                                                                                                                                                         |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `api.js`    | A normal busy hour: 200 tenants listing, opening, commenting on and reporting requests, plus 12 staff on lists and the dashboard. Fails if more than 1% of requests fail, reads p95 ≥ 300 ms or writes p95 ≥ 500 ms. |
+| `stress.js` | Raises the request rate from 50 to 1,600 a second, to find where the API slows down.                                                                                                                                 |
+| `photos.js` | 30 tenants uploading 600 KB photos while 150 browse: shows whether photo processing slows everyone else down.                                                                                                        |
 
 ## Running
 
