@@ -5,6 +5,8 @@ import {
   PutObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
+import type { Env } from '../env';
+import type { Logger } from '../lib/logger';
 
 /** Where photo bytes live. The database keeps only keys and metadata. */
 export interface PhotoStore {
@@ -95,4 +97,20 @@ export class MemoryPhotoStore implements PhotoStore {
   async delete(key: string) {
     this.objects.delete(key);
   }
+}
+
+/** The store the environment asks for: S3 when configured, otherwise memory (development). */
+export function photoStoreFromEnv(env: Env, logger: Logger): PhotoStore {
+  if (env.S3_BUCKET && env.S3_ACCESS_KEY_ID && env.S3_SECRET_ACCESS_KEY) {
+    return new S3PhotoStore({
+      endpoint: env.S3_ENDPOINT,
+      region: env.S3_REGION,
+      bucket: env.S3_BUCKET,
+      accessKeyId: env.S3_ACCESS_KEY_ID,
+      secretAccessKey: env.S3_SECRET_ACCESS_KEY,
+      forcePathStyle: env.S3_FORCE_PATH_STYLE,
+    });
+  }
+  logger.warn('S3_BUCKET is not set: photos are kept in memory and lost on restart');
+  return new MemoryPhotoStore();
 }

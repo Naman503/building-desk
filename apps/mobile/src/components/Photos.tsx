@@ -70,6 +70,31 @@ function RemotePhoto({
     void retry();
   };
 
+  if (photo.status === 'processing') {
+    return (
+      <View
+        accessible
+        accessibilityLabel={`${label ? `${label}. ` : ''}Being prepared.`}
+        style={[
+          style,
+          {
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 6,
+            backgroundColor: c.sunken,
+            borderWidth: 1,
+            borderColor: c.line,
+            borderStyle: 'dashed',
+          },
+        ]}
+      >
+        <ActivityIndicator color={c.muted} />
+        <T v="caption" color="muted" style={{ textAlign: 'center' }}>
+          Preparing…
+        </T>
+      </View>
+    );
+  }
   if (!wanted) {
     return (
       <Pressable

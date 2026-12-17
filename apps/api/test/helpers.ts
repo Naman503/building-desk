@@ -40,6 +40,7 @@ export function setupTestApp(
   const ctx = {
     env,
     db,
+    logger,
     realtime,
     photos,
     app: createApp({ db, env, logger, realtime, photos, limits: new MemoryLimitStore() }),

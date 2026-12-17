@@ -235,6 +235,7 @@ export async function getRequestDetail(db: Db, user: AuthUser, id: string): Prom
   const photoRows = await db
     .select({
       id: attachments.id,
+      status: attachments.status,
       width: attachments.width,
       height: attachments.height,
       createdAt: attachments.createdAt,
@@ -275,6 +276,7 @@ export async function getRequestDetail(db: Db, user: AuthUser, id: string): Prom
     ),
     attachments: photoRows.map((p) => ({
       id: p.id,
+      status: p.status,
       width: p.width,
       height: p.height,
       createdAt: p.createdAt.toISOString(),

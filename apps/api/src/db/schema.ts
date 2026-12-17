@@ -1,4 +1,11 @@
-import { BEST_TIMES, CATEGORIES, REQUEST_STATUSES, ROLES, URGENCIES } from '@building-desk/shared';
+import {
+  BEST_TIMES,
+  CATEGORIES,
+  PHOTO_STATUSES,
+  REQUEST_STATUSES,
+  ROLES,
+  URGENCIES,
+} from '@building-desk/shared';
 import { sql } from 'drizzle-orm';
 import {
   bigserial,
@@ -32,6 +39,7 @@ export const requestStatusEnum = pgEnum('request_status', REQUEST_STATUSES);
 export const categoryEnum = pgEnum('category', CATEGORIES);
 export const urgencyEnum = pgEnum('urgency', URGENCIES);
 export const bestTimeEnum = pgEnum('best_time', BEST_TIMES);
+export const photoStatusEnum = pgEnum('photo_status', PHOTO_STATUSES);
 export const eventTypeEnum = pgEnum('request_event_type', [
   'created',
   'updated',
@@ -260,10 +268,13 @@ export const attachments = pgTable(
     height: integer('height').notNull(),
     /** Client-generated, so a retried upload (e.g. from the offline outbox) is stored once. */
     idempotencyKey: uuid('idempotency_key'),
+    /** The photo worker's queue: processing rows are its jobs, oldest first. */
+    status: photoStatusEnum('status').notNull().default('ready'),
     createdAt: createdAt(),
   },
   (t) => [
     index('attachments_request_idx').on(t.requestId),
+    index('attachments_processing_idx').on(t.createdAt).where(sql`${t.status} = 'processing'`),
     uniqueIndex('attachments_uploader_key_uq').on(t.uploaderId, t.idempotencyKey),
   ],
 );

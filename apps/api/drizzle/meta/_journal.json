@@ -64,6 +64,13 @@
       "when": 1797525802374,
       "tag": "0008_shared_rate_limits",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797526547395,
+      "tag": "0009_photo_queue",
+      "breakpoints": true
     }
   ]
 }

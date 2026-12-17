@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { PHOTO_LIMITS } from '@building-desk/shared';
-import { and, count, eq } from 'drizzle-orm';
+import { and, count, eq, sql } from 'drizzle-orm';
 import type { Db } from '../db/client';
-import { attachments, requestEvents, maintenanceRequests as requests } from '../db/schema';
-import { processPhoto } from '../lib/images';
+import { attachments, maintenanceRequests as requests } from '../db/schema';
+import { inspectPhoto } from '../lib/images';
 import { conflict, HttpError, notFound } from '../lib/problem';
 import type { PhotoStore } from '../storage/photo-store';
 import type { AuthUser } from '../types';
@@ -35,10 +35,18 @@ async function findByKey(db: Db, user: AuthUser, requestId: string, key: string)
 /** Thrown inside the transaction to roll it back when a same-key upload won the race. */
 class LostRace extends Error {}
 
+/** Where an upload waits for the photo worker. Private: never served, deleted once processed. */
+export const incomingKey = (attachmentId: string) => `incoming/${attachmentId}`;
+
+/** The channel the photo worker listens on for new jobs. */
+export const PHOTO_JOBS_CHANNEL = 'photo_jobs';
+
 /**
- * Adds a photo to a request the user can see. The bytes are cleaned and stored first; the
- * database row is written in a transaction that locks the request, so two uploads at once can
- * never go past the limit. If the row cannot be written, the stored objects are removed again.
+ * Adds a photo to a request the user can see. Only the header is checked while the tenant
+ * waits; the original is stored privately and the row is written as "processing", for the photo
+ * worker to clean (see jobs/photo-worker.ts). The row is written in a transaction that locks
+ * the request, so two uploads at once can never go past the limit. If the row cannot be
+ * written, the stored original is removed again.
  *
  * With an idempotency key, a retried upload returns the photo stored the first time, even
  * when that photo was the last one allowed or the retry raced the first attempt. Keys are scoped to the uploader, like report keys.
@@ -66,14 +74,13 @@ export async function addPhoto(
       : conflict('request_closed', 'This request is closed');
   }
 
-  const photo = await processPhoto(input);
+  const header = await inspectPhoto(input);
   // Random keys: nothing about the tenant or request can be read from a key.
   const id = randomUUID();
   const storageKey = `photos/${id}.jpg`;
   const thumbnailKey = `photos/${id}-thumb.jpg`;
   try {
-    await store.put(storageKey, photo.full.bytes, 'image/jpeg');
-    await store.put(thumbnailKey, photo.thumb.bytes, 'image/jpeg');
+    await store.put(incomingKey(id), input, 'application/octet-stream');
     await db.transaction(async (tx) => {
       const [locked] = await tx
         .select({ status: requests.status })
@@ -98,26 +105,21 @@ export async function addPhoto(
           storageKey,
           thumbnailKey,
           mimeType: 'image/jpeg',
-          sizeBytes: photo.full.bytes.byteLength,
-          width: photo.full.width,
-          height: photo.full.height,
+          sizeBytes: input.byteLength,
+          width: header.width,
+          height: header.height,
           idempotencyKey,
+          status: 'processing',
         })
         .onConflictDoNothing({ target: [attachments.uploaderId, attachments.idempotencyKey] })
         .returning({ id: attachments.id });
       if (inserted.length === 0) throw new LostRace();
-      await tx.insert(requestEvents).values({
-        requestId,
-        actorId: user.id,
-        type: 'attachment_added',
-        visibility: 'all',
-        data: { attachmentId: id },
-      });
-      await tx.update(requests).set({ updatedAt: new Date() }).where(eq(requests.id, requestId));
+      // Sent when the transaction commits, so the worker never looks for a row it cannot see.
+      await tx.execute(sql`select pg_notify(${PHOTO_JOBS_CHANNEL}, ${id})`);
     });
   } catch (err) {
     // Deleting an object that was never written is harmless.
-    await Promise.allSettled([store.delete(storageKey), store.delete(thumbnailKey)]);
+    await store.delete(incomingKey(id)).catch(() => {});
     // A same-key upload may have committed while this one waited for the lock: then this is a
     // retry, and it gets that photo back instead of "too many photos" or "request closed".
     if (idempotencyKey && (err instanceof LostRace || err instanceof HttpError)) {
@@ -142,7 +144,13 @@ export async function getPhoto(
   const [row] = await db
     .select({ storageKey: attachments.storageKey, thumbnailKey: attachments.thumbnailKey })
     .from(attachments)
-    .where(and(eq(attachments.id, attachmentId), eq(attachments.requestId, requestId)));
+    .where(
+      and(
+        eq(attachments.id, attachmentId),
+        eq(attachments.requestId, requestId),
+        eq(attachments.status, 'ready'),
+      ),
+    );
   if (!row) throw notFound('Photo');
   const object = await store.get(size === 'thumb' ? row.thumbnailKey : row.storageKey);
   if (!object) throw notFound('Photo');

@@ -37,33 +37,39 @@ export const unsupportedPhoto = () =>
   new HttpError(415, 'unsupported_photo', 'Photos must be JPEG, PNG or WebP images');
 
 /**
- * Turns an uploaded file into the two JPEGs we store. The type is read from the file's own
- * bytes, never from its name or declared Content-Type. Re-encoding drops every bit of metadata
- * (EXIF, GPS position, camera serial numbers) after the orientation has been applied, and
- * anything that is not really an image fails here.
+ * The quick check made while the tenant waits: size, the real type (read from the file's own
+ * bytes, never its name or declared Content-Type) and the pixel count, all from the header, so
+ * nothing is decoded. Anything that passes is queued for processPhoto.
  */
-export async function processPhoto(input: Uint8Array): Promise<ProcessedPhoto> {
+export async function inspectPhoto(input: Uint8Array): Promise<{ width: number; height: number }> {
   if (input.byteLength > PHOTO_LIMITS.maxBytes) {
     throw new HttpError(413, 'photo_too_large', 'Photos can be at most 8 MB');
   }
+  let meta: Metadata;
+  try {
+    meta = await sharp(input, { failOn: 'error', limitInputPixels: false }).metadata();
+  } catch {
+    throw unsupportedPhoto();
+  }
+  if (!meta.format || !ACCEPTED_FORMATS.has(meta.format)) throw unsupportedPhoto();
+  if ((meta.width ?? 0) * (meta.height ?? 0) > MAX_INPUT_PIXELS) {
+    throw new HttpError(413, 'photo_too_large', 'Photos can be at most 32 megapixels');
+  }
+  return { width: meta.width ?? 0, height: meta.height ?? 0 };
+}
+
+/**
+ * Turns an uploaded file into the two JPEGs we store (done by the photo worker). Re-encoding
+ * drops every bit of metadata (EXIF, GPS position, camera serial numbers) after the orientation
+ * has been applied, and anything that is not really an image fails here.
+ */
+export async function processPhoto(input: Uint8Array): Promise<ProcessedPhoto> {
+  await inspectPhoto(input);
   return withJobSlot(() => decodeAndClean(input));
 }
 
 async function decodeAndClean(input: Uint8Array): Promise<ProcessedPhoto> {
   const options = { limitInputPixels: MAX_INPUT_PIXELS, failOn: 'error' } as const;
-  let meta: Metadata;
-  try {
-    // Only the header is read here, so the pixel cap is checked by hand just below.
-    meta = await sharp(input, { ...options, limitInputPixels: false }).metadata();
-  } catch {
-    throw unsupportedPhoto();
-  }
-  if (!meta.format || !ACCEPTED_FORMATS.has(meta.format)) throw unsupportedPhoto();
-  // Read from the header, so nothing has been decoded yet.
-  if ((meta.width ?? 0) * (meta.height ?? 0) > MAX_INPUT_PIXELS) {
-    throw new HttpError(413, 'photo_too_large', 'Photos can be at most 32 megapixels');
-  }
-
   try {
     const full = await sharp(input, options)
       .rotate()

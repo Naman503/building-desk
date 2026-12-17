@@ -10,6 +10,7 @@ import type {
   Unit,
   Urgency,
 } from '@building-desk/shared';
+import { photoRecheckInterval } from '@building-desk/shared';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
@@ -53,6 +54,7 @@ export const useRequest = (id: string) =>
   useQuery({
     queryKey: keys.detail(id),
     queryFn: ({ signal }) => api<RequestDetail>(`/requests/${id}`, { signal }),
+    refetchInterval: (q) => photoRecheckInterval(q.state.data),
   });
 
 export const useStats = () =>

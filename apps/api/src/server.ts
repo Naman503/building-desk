@@ -2,30 +2,25 @@ import { serve } from '@hono/node-server';
 import { createApp } from './app';
 import { createDb } from './db/client';
 import { loadEnv } from './env';
+import { startPhotoWorker } from './jobs/photo-worker';
 import { createLogger } from './lib/logger';
 import { PostgresLimitStore } from './lib/rate-limit';
 import { RealtimeHub } from './realtime/hub';
-import { MemoryPhotoStore, type PhotoStore, S3PhotoStore } from './storage/photo-store';
+import { photoStoreFromEnv } from './storage/photo-store';
 
 const env = loadEnv();
 const logger = createLogger(env.LOG_LEVEL, env.NODE_ENV === 'development');
 const { db, pool } = createDb(env.DATABASE_URL);
 const realtime = new RealtimeHub(env.DATABASE_URL, logger);
 await realtime.start();
-let photos: PhotoStore;
-if (env.S3_BUCKET && env.S3_ACCESS_KEY_ID && env.S3_SECRET_ACCESS_KEY) {
-  photos = new S3PhotoStore({
-    endpoint: env.S3_ENDPOINT,
-    region: env.S3_REGION,
-    bucket: env.S3_BUCKET,
-    accessKeyId: env.S3_ACCESS_KEY_ID,
-    secretAccessKey: env.S3_SECRET_ACCESS_KEY,
-    forcePathStyle: env.S3_FORCE_PATH_STYLE,
-  });
-} else {
-  logger.warn('S3_BUCKET is not set: photos are kept in memory and lost on restart');
-  photos = new MemoryPhotoStore();
-}
+const photos = photoStoreFromEnv(env, logger);
+// Photos are processed off the request path. "inline" runs the worker in this process (one
+// command for development and the demo); "off" leaves it to separate worker processes
+// (src/worker.ts), which then need S3, since memory is not shared.
+const stopWorker =
+  env.PHOTO_WORKER === 'inline'
+    ? await startPhotoWorker({ db, store: photos, logger, databaseUrl: env.DATABASE_URL })
+    : null;
 const app = createApp({
   db,
   env,
@@ -45,6 +40,7 @@ const shutdown = (signal: string) => {
   // to another instance.
   void realtime.stop();
   server.close(async () => {
+    await stopWorker?.();
     await pool.end();
     process.exit(0);
   });

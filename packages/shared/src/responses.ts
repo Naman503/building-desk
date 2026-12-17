@@ -1,5 +1,12 @@
 import { z } from 'zod';
-import { BEST_TIMES, CATEGORIES, REQUEST_STATUSES, ROLES, URGENCIES } from './enums';
+import {
+  BEST_TIMES,
+  CATEGORIES,
+  PHOTO_STATUSES,
+  REQUEST_STATUSES,
+  ROLES,
+  URGENCIES,
+} from './enums';
 
 const person = z.object({ id: z.uuid(), name: z.string() });
 
@@ -51,6 +58,8 @@ export type RequestEvent = z.infer<typeof requestEventSchema>;
 export const attachmentSchema = z
   .object({
     id: z.uuid(),
+    /** Processing photos cannot be viewed yet; a live update follows when they are ready. */
+    status: z.enum(PHOTO_STATUSES),
     width: z.number().int(),
     height: z.number().int(),
     createdAt: z.iso.datetime(),
@@ -192,3 +201,12 @@ export const dashboardSchema = z
   })
   .meta({ id: 'Dashboard' });
 export type Dashboard = z.infer<typeof dashboardSchema>;
+
+/**
+ * How often a client re-reads a request while one of its photos is still processing. Live
+ * updates normally announce the finished photo first; this covers a dropped stream.
+ */
+export const PHOTO_RECHECK_MS = 3000;
+
+export const photoRecheckInterval = (detail: RequestDetail | undefined) =>
+  detail?.attachments.some((a) => a.status === 'processing') ? PHOTO_RECHECK_MS : false;

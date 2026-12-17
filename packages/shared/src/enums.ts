@@ -80,6 +80,10 @@ export const URGENCY_LABELS: Record<Urgency, string> = {
 };
 
 /** Photo limits, enforced by the API and checked early by the apps. */
+/** A photo is "processing" from upload until its cleaned copy and thumbnail are ready. */
+export const PHOTO_STATUSES = ['processing', 'ready'] as const;
+export type PhotoStatus = (typeof PHOTO_STATUSES)[number];
+
 export const PHOTO_LIMITS = {
   maxBytes: 8 * 1024 * 1024,
   maxPerRequest: 5,

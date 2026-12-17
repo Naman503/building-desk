@@ -47,6 +47,7 @@ function detail(overrides: Record<string, unknown> = {}) {
     attachments: [
       {
         id: photoId,
+        status: 'ready',
         width: 300,
         height: 400,
         createdAt: new Date().toISOString(),
@@ -128,6 +129,15 @@ describe('RequestDetailPage photos', () => {
       expect.anything(),
     );
     expect(screen.getByText('1 of 5')).toBeInTheDocument();
+  });
+
+  it('shows a photo that is still being prepared without trying to load it', async () => {
+    const queued = detail();
+    queued.attachments = queued.attachments.map((a) => ({ ...a, status: 'processing' as const }));
+    fetchMock.mockImplementation(async () => json(200, queued));
+    renderPage();
+    expect(await screen.findByRole('img', { name: /being prepared/ })).toBeInTheDocument();
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/attachments/'))).toBe(false);
   });
 
   it('turns away a file that is too big or not a photo before uploading it', async () => {

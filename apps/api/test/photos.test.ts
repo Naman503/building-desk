@@ -3,6 +3,7 @@ import { PHOTO_LIMITS } from '@building-desk/shared';
 import sharp from 'sharp';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DemoUserKey } from '../src/db/seed-data';
+import { drainPhotoQueue } from '../src/jobs/photo-worker';
 import { MAX_INPUT_PIXELS } from '../src/lib/images';
 import { api, loginAs, requestIds, setupTestApp } from './helpers';
 
@@ -21,7 +22,17 @@ async function phonePhoto(format: 'jpeg' | 'png' | 'webp' | 'gif' = 'jpeg') {
   return new Uint8Array(await image.toFormat(format).toBuffer());
 }
 
-async function upload(
+/** Runs the photo worker until the queue is empty, as the API process does in the background. */
+const processQueued = () => drainPhotoQueue(ctx.db, ctx.photos, ctx.logger);
+
+/** Uploads a photo and lets the worker process it; see sendPhoto for the upload alone. */
+async function upload(...args: Parameters<typeof sendPhoto>) {
+  const res = await sendPhoto(...args);
+  await processQueued();
+  return res;
+}
+
+async function sendPhoto(
   requestId: string,
   token: string | undefined,
   bytes: Uint8Array,
@@ -72,10 +83,16 @@ describe('adding photos', () => {
     const res = await upload(ids[1001], await token('ana'), await phonePhoto());
     expect(res.status).toBe(201);
     expect(res.json.attachments).toHaveLength(1);
-    const [photo] = res.json.attachments;
+    const detail = await api(ctx.app).get(`/v1/requests/${ids[1001]}`, await token('ana'));
+    const [photo] = detail.json.attachments;
     // EXIF orientation 6 means "rotate 90°": the stored copy is upright, so 300×400.
-    expect(photo).toMatchObject({ width: 300, height: 400, uploadedBy: { name: 'Ana Silva' } });
-    expect(res.json.events.at(-1)).toMatchObject({
+    expect(photo).toMatchObject({
+      status: 'ready',
+      width: 300,
+      height: 400,
+      uploadedBy: { name: 'Ana Silva' },
+    });
+    expect(detail.json.events.at(-1)).toMatchObject({
       type: 'attachment_added',
       data: { attachmentId: photo.id },
     });
@@ -127,6 +144,23 @@ describe('adding photos', () => {
     expect(ctx.photos.objects.size).toBe(0);
   });
 
+  it('drops a photo whose header is fine but whose pixels are broken, keeping nothing', async () => {
+    const ana = await token('ana');
+    const png = await phonePhoto('png');
+    // An intact header, then zeros where the compressed pixels should be.
+    const damaged = png.slice();
+    damaged.fill(0, Math.floor(png.length * 0.3), Math.floor(png.length * 0.9));
+    const res = await upload(ids[1001], ana, damaged, 'photo.png', 'image/png');
+    // The header is all that is checked while the tenant waits; the worker finds the damage.
+    expect(res.status).toBe(201);
+    const detail = await api(ctx.app).get(`/v1/requests/${ids[1001]}`, ana);
+    expect(detail.json.attachments).toHaveLength(0);
+    expect(detail.json.events.some((e: { type: string }) => e.type === 'attachment_added')).toBe(
+      false,
+    );
+    expect(ctx.photos.objects.size).toBe(0);
+  });
+
   it('refuses photos over 8 MB', async () => {
     const huge = new Uint8Array(PHOTO_LIMITS.maxBytes + 1024);
     const res = await upload(ids[1001], await token('ana'), huge);
@@ -165,12 +199,8 @@ describe('adding photos', () => {
     expect(ctx.photos.objects.size).toBe(0);
   });
 
-  it('removes what it stored when storage fails halfway', async () => {
-    const put = ctx.photos.put.bind(ctx.photos);
-    const spy = vi
-      .spyOn(ctx.photos, 'put')
-      .mockImplementationOnce(put)
-      .mockRejectedValueOnce(new Error('storage down'));
+  it('refuses the upload and keeps nothing when storage is down', async () => {
+    const spy = vi.spyOn(ctx.photos, 'put').mockRejectedValueOnce(new Error('storage down'));
     const res = await upload(ids[1001], await token('ana'), await phonePhoto());
     spy.mockRestore();
     expect(res.status).toBe(500);
@@ -229,6 +259,58 @@ describe('adding photos', () => {
     const res = await upload(ids[1003], ben, await phonePhoto());
     expect(res.status).toBe(409);
     expect(res.json.code).toBe('request_closed');
+  });
+});
+
+describe('the photo queue', () => {
+  it('answers at once with the photo processing, and adds it to the timeline when ready', async () => {
+    const ana = await token('ana');
+    const res = await sendPhoto(ids[1001], ana, await phonePhoto());
+    expect(res.status).toBe(201);
+    const [queued] = res.json.attachments;
+    expect(queued.status).toBe('processing');
+    expect(res.json.events.some((e: { type: string }) => e.type === 'attachment_added')).toBe(
+      false,
+    );
+    // Only the private original is stored, and it cannot be fetched.
+    expect([...ctx.photos.objects.keys()]).toEqual([`incoming/${queued.id}`]);
+    expect((await fetchPhoto(ids[1001], queued.id, ana)).status).toBe(404);
+
+    expect(await processQueued()).toBe(1);
+    const detail = await api(ctx.app).get(`/v1/requests/${ids[1001]}`, ana);
+    expect(detail.json.attachments[0]).toMatchObject({ id: queued.id, status: 'ready' });
+    expect(detail.json.events.at(-1)).toMatchObject({
+      type: 'attachment_added',
+      data: { attachmentId: queued.id },
+    });
+    expect((await fetchPhoto(ids[1001], queued.id, ana)).status).toBe(200);
+    // The original, with its location data, is gone.
+    expect([...ctx.photos.objects.keys()].some((k) => k.startsWith('incoming/'))).toBe(false);
+  });
+
+  it('keeps a job queued when storage fails during processing, and finishes it on the next run', async () => {
+    const ana = await token('ana');
+    await sendPhoto(ids[1001], ana, await phonePhoto());
+    const spy = vi.spyOn(ctx.photos, 'put').mockRejectedValueOnce(new Error('storage down'));
+    await expect(processQueued()).rejects.toThrow('storage down');
+    spy.mockRestore();
+    const waiting = await api(ctx.app).get(`/v1/requests/${ids[1001]}`, ana);
+    expect(waiting.json.attachments[0].status).toBe('processing');
+
+    expect(await processQueued()).toBe(1);
+    const done = await api(ctx.app).get(`/v1/requests/${ids[1001]}`, ana);
+    expect(done.json.attachments[0].status).toBe('ready');
+  });
+
+  it('never gives the same photo to two workers', async () => {
+    const ana = await token('ana');
+    const photo = await phonePhoto();
+    for (let i = 0; i < 4; i++) await sendPhoto(ids[1001], ana, photo);
+    const handled = await Promise.all([processQueued(), processQueued(), processQueued()]);
+    expect(handled.reduce((a, b) => a + b, 0)).toBe(4);
+    const detail = await api(ctx.app).get(`/v1/requests/${ids[1001]}`, ana);
+    const added = detail.json.events.filter((e: { type: string }) => e.type === 'attachment_added');
+    expect(added).toHaveLength(4);
   });
 });
 

@@ -15,7 +15,17 @@ import {
   URGENCY_LABELS,
   type Urgency,
 } from '@building-desk/shared';
-import { ArrowLeft, Check, Clock, ImagePlus, KeyRound, Lock, Mail, Phone } from 'lucide-react';
+import {
+  ArrowLeft,
+  Check,
+  Clock,
+  ImagePlus,
+  KeyRound,
+  Loader2,
+  Lock,
+  Mail,
+  Phone,
+} from 'lucide-react';
 import { type ChangeEvent, type FormEvent, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { StatusBadge, UrgencyLabel } from '../components/badges';
@@ -249,14 +259,25 @@ function Photos({ request: r }: { request: RequestDetail }) {
         <ul className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-5">
           {r.attachments.map((a) => (
             <li key={a.id}>
-              <button
-                type="button"
-                onClick={() => setViewing(a)}
-                className="block aspect-square w-full overflow-hidden rounded-xl bg-sunken transition-transform hover:scale-[1.03] focus:outline-2 focus:outline-brand"
-                aria-label={`Photo added by ${a.uploadedBy.name} ${timeAgo(a.createdAt)}`}
-              >
-                <PhotoImage requestId={r.id} photo={a} size="thumb" />
-              </button>
+              {a.status === 'processing' ? (
+                <span
+                  role="img"
+                  aria-label={`Photo added by ${a.uploadedBy.name}, being prepared`}
+                  className="flex aspect-square w-full flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-line bg-sunken p-2 text-center text-xs text-muted"
+                >
+                  <Loader2 className="size-4 animate-spin" aria-hidden />
+                  Preparing…
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setViewing(a)}
+                  className="block aspect-square w-full overflow-hidden rounded-xl bg-sunken transition-transform hover:scale-[1.03] focus:outline-2 focus:outline-brand"
+                  aria-label={`Photo added by ${a.uploadedBy.name} ${timeAgo(a.createdAt)}`}
+                >
+                  <PhotoImage requestId={r.id} photo={a} size="thumb" />
+                </button>
+              )}
             </li>
           ))}
         </ul>

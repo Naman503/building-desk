@@ -4,6 +4,7 @@ import type {
   RequestList,
   RequestStatus,
 } from '@building-desk/shared';
+import { photoRecheckInterval } from '@building-desk/shared';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as Crypto from 'expo-crypto';
 import { api } from './api';
@@ -42,6 +43,7 @@ export const useRequest = (id: string, enabled = true) =>
     queryKey: keys.detail(id),
     queryFn: () => api<RequestDetail>(`/requests/${encodeURIComponent(id)}`),
     enabled,
+    refetchInterval: (q) => photoRecheckInterval(q.state.data),
   });
 
 function useRequestMutation<V>(id: string, run: (v: V) => Promise<RequestDetail>) {

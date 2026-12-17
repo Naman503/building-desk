@@ -5,6 +5,7 @@ export default defineConfig({
     server: 'src/server.ts',
     migrate: 'src/db/migrate.ts',
     seed: 'src/db/seed.ts',
+    worker: 'src/worker.ts',
   },
   format: 'esm',
   platform: 'node',
