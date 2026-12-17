@@ -13,7 +13,7 @@ import NetInfo from '@react-native-community/netinfo';
 import * as Crypto from 'expo-crypto';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
-import { Stack, useRouter } from 'expo-router';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { Camera, Send, X } from 'lucide-react-native';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, View } from 'react-native';
@@ -26,10 +26,17 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { categoryIcon } from '../../components/icons';
+import { ProblemHelp } from '../../components/ProblemHelp';
 import { Button, FormError, PressableScale, T, TextField } from '../../components/ui';
 import { ApiError } from '../../lib/api';
 import { reportSkippedPhotos, useOutbox } from '../../lib/offline';
 import { type OutboxPhoto, PhotosNotSent } from '../../lib/outbox';
+import {
+  categoryFromParam,
+  higherUrgency,
+  titleFromParam,
+  urgencyFromParam,
+} from '../../lib/params';
 import {
   deletePhotos,
   type LocalPhoto,
@@ -37,7 +44,8 @@ import {
   photoLimit,
   pickPhotos,
 } from '../../lib/photos';
-import { useCreateRequest } from '../../lib/queries';
+import { useCreateRequest, useMyRequests } from '../../lib/queries';
+import { likelyDuplicate, type Problem, suggestProblems } from '../../lib/search';
 import { useTheme } from '../../lib/theme';
 
 type Field = 'title' | 'description' | 'category' | 'urgency' | 'location';
@@ -238,11 +246,33 @@ export default function NewRequestScreen() {
     deletePhotos([uri]);
   }
   const [checking, setChecking] = useState(false);
-  const [title, setTitle] = useState('');
+  // Shortcuts on the home screen and Quick find can open the form partly filled in.
+  const params = useLocalSearchParams<{ category?: string; title?: string; urgency?: string }>();
+  const [title, setTitle] = useState(() => titleFromParam(params.title));
   const [description, setDescription] = useState('');
   const [location, setLocation] = useState('');
-  const [category, setCategory] = useState<Category | null>(null);
-  const [urgency, setUrgency] = useState<Urgency>('medium');
+  const [category, setCategory] = useState<Category | null>(() =>
+    categoryFromParam(params.category),
+  );
+  const [urgency, setUrgency] = useState<Urgency>(
+    () => urgencyFromParam(params.urgency) ?? 'medium',
+  );
+  const arrivedUrgency = urgencyFromParam(params.urgency);
+  const [picked, setPicked] = useState<Problem | null>(null);
+  const active = useMyRequests('active').data?.pages.flatMap((p) => p.items) ?? [];
+  // Nothing to suggest once the title is one of the common problems word for word.
+  const suggestions = suggestProblems(title).filter(
+    (p) => p.title.toLowerCase() !== title.trim().toLowerCase(),
+  );
+  const duplicate = likelyDuplicate(title, active);
+  function pick(p: Problem) {
+    setPicked(p);
+    setTitle(p.title);
+    setCategory(p.category);
+    // An urgency the tenant arrived with (the emergency button) is never lowered by a pick.
+    setUrgency(arrivedUrgency ? higherUrgency(p.urgency, arrivedUrgency) : p.urgency);
+    setErrors((e) => ({ ...e, title: undefined, category: undefined }));
+  }
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
 
   /** No connection: keep the report on the phone; it sends itself when the phone is back online. */
@@ -364,7 +394,46 @@ export default function NewRequestScreen() {
         contentContainerStyle={{ padding: 20, gap: 28, paddingBottom: 32 }}
         keyboardShouldPersistTaps="handled"
       >
-        <Group title="What needs fixing?" error={errors.category}>
+        <Group title="What's wrong?">
+          <TextField
+            label="In a few words"
+            value={title}
+            onChangeText={setTitle}
+            placeholder="e.g. Kitchen tap is leaking"
+            maxLength={120}
+            error={errors.title}
+            returnKeyType="next"
+          />
+          <ProblemHelp
+            query={title}
+            suggestions={suggestions}
+            duplicate={duplicate}
+            picked={
+              picked?.title === title && picked.category === category && picked.urgency === urgency
+                ? picked
+                : null
+            }
+            onPick={pick}
+            duplicateDisabled={busy}
+            onOpenDuplicate={(r) => {
+              const open = () => {
+                router.dismiss();
+                router.push({ pathname: '/requests/[id]', params: { id: r.id } });
+              };
+              if (photos.length === 0 && !description.trim()) return open();
+              Alert.alert(
+                'Leave this report?',
+                'What you have written and any photos here will not be kept. You can add them to the open request instead.',
+                [
+                  { text: 'Stay', style: 'cancel' },
+                  { text: 'Open request', style: 'destructive', onPress: open },
+                ],
+              );
+            }}
+          />
+        </Group>
+
+        <Group title="What kind of problem?" error={errors.category}>
           <View style={{ gap: 8 }} accessibilityRole="radiogroup">
             {rows.map((row) => (
               <View key={row.join()} style={{ flexDirection: 'row', gap: 8 }}>
@@ -410,15 +479,7 @@ export default function NewRequestScreen() {
           </Animated.View>
         </Group>
 
-        <Group title="Tell us about it">
-          <TextField
-            label="Short title"
-            value={title}
-            onChangeText={setTitle}
-            placeholder="e.g. Kitchen tap is leaking"
-            maxLength={120}
-            error={errors.title}
-          />
+        <Group title="Tell us more">
           <TextField
             label="Details"
             value={description}
