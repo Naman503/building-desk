@@ -84,7 +84,8 @@ export function api(app: App) {
     return { status: res.status, json, headers: res.headers };
   };
   return {
-    get: (path: string, token?: string) => call('GET', path, { token }),
+    get: (path: string, token?: string, headers?: Record<string, string>) =>
+      call('GET', path, { token, headers }),
     post: (path: string, body?: unknown, token?: string, headers?: Record<string, string>) =>
       call('POST', path, { body, token, headers }),
     patch: (path: string, body?: unknown, token?: string) => call('PATCH', path, { body, token }),

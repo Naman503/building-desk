@@ -2,7 +2,9 @@ import { PHOTO_LIMITS } from '@building-desk/shared';
 import { OpenAPIHono } from '@hono/zod-openapi';
 import { Scalar } from '@scalar/hono-api-reference';
 import { bodyLimit } from 'hono/body-limit';
+import { compress } from 'hono/compress';
 import { cors } from 'hono/cors';
+import { etag } from 'hono/etag';
 import { requestId } from 'hono/request-id';
 import { secureHeaders } from 'hono/secure-headers';
 import { HttpError, problemResponse, validationError } from './lib/problem';
@@ -25,6 +27,10 @@ function postgresCode(err: unknown): string | undefined {
   }
   return undefined;
 }
+
+/** Responses that are streamed rather than built in memory: live events and photo files. */
+const isStream = (path: string) =>
+  path === '/v1/events' || /^\/v1\/requests\/[^/]+\/attachments\/[^/]+$/.test(path);
 
 export function createApp(deps: Deps) {
   const app = new OpenAPIHono<AppEnv>({
@@ -76,6 +82,21 @@ export function createApp(deps: Deps) {
   app.use('/v1/*', (c, next) =>
     (isPhotoUpload(c.req.method, c.req.path) ? photoLimit : jsonLimit)(c, next),
   );
+
+  // Smaller responses for slow connections. JSON is gzipped (the compressible-type filter leaves
+  // the live event stream and photos alone), and JSON reads carry an ETag, so a client that
+  // already has the data gets an empty 304 instead of the same body again. The ETag hashes the
+  // whole body, so it stays off the endless event stream and the photo downloads.
+  app.use('/v1/*', compress());
+  const jsonEtag = etag();
+  app.use('/v1/*', async (c, next) => {
+    if (c.req.method !== 'GET' || isStream(c.req.path)) return next();
+    await jsonEtag(c, next);
+    if (c.res.status === 200 || c.res.status === 304) {
+      // Private data: the phone may keep it, but must check back, and no shared cache stores it.
+      c.res.headers.set('Cache-Control', 'private, no-cache');
+    }
+  });
 
   app.route('/', healthRoutes());
   app.route('/v1/auth', authRoutes());
