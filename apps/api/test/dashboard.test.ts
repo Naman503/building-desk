@@ -81,9 +81,15 @@ describe('GET /v1/dashboard', () => {
 
   it('counts days in the time zone the caller asks for', async () => {
     const ids = await requestIds(ctx.db);
-    // 20:00 UTC yesterday is already today in Asia/Kolkata (UTC+5:30).
+    // Every request at noon UTC three days ago, the same date in both zones, except one at
+    // 20:00 UTC, which is already the next day in Asia/Kolkata (UTC+5:30). Fixed times, so the
+    // bars differ at any hour, including late in the UTC day, when India's date is ahead.
+    const day = sql`date_trunc('day', now() at time zone 'UTC') - interval '3 days'`;
     await ctx.db.execute(
-      sql`update maintenance_requests set created_at = date_trunc('day', now() at time zone 'UTC') at time zone 'UTC' - interval '4 hours' where id = ${ids[1003]}`,
+      sql`update maintenance_requests set created_at = (${day} + interval '12 hours') at time zone 'UTC'`,
+    );
+    await ctx.db.execute(
+      sql`update maintenance_requests set created_at = (${day} + interval '20 hours') at time zone 'UTC' where id = ${ids[1003]}`,
     );
     const maya = await loginAs(ctx.app, 'maya');
     const created = async (tz: string) => {
@@ -96,7 +102,7 @@ describe('GET /v1/dashboard', () => {
     };
     const utc = await created('UTC');
     const india = await created('Asia/Kolkata');
-    // Yesterday's bar in UTC, today's bar in India; the totals agree.
+    // The bars fall on different days in the two zones; the totals agree.
     expect(india).not.toEqual(utc);
     expect(utc.reduce((a: number, b: number) => a + b, 0)).toBe(
       india.reduce((a: number, b: number) => a + b, 0),
