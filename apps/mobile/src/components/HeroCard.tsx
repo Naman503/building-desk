@@ -8,6 +8,7 @@ import { useRouter } from 'expo-router';
 import { ChevronRight } from 'lucide-react-native';
 import { View } from 'react-native';
 import { useUser } from '../lib/auth';
+import { repairStage } from '../lib/building';
 import { elevation, tenantStatusText, useTheme } from '../lib/theme';
 import { Building3D } from './Building3D';
 import { TrackerBar } from './Tracker';
@@ -31,7 +32,10 @@ export function HeroCard({ request: r }: { request: RequestSummary }) {
     >
       <Building3D
         buildingName={user.unit?.buildingName ?? 'Your building'}
+        buildingStyle={user.unit?.buildingStyle}
         flatLabel={user.unit?.label}
+        stage={repairStage(r.status)}
+        category={r.category}
         note={STATUS_LABELS[r.status].toLowerCase()}
       />
       <PressableScale

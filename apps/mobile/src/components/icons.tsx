@@ -1,6 +1,6 @@
 import type { Category } from '@building-desk/shared';
 import { type ComponentType, memo } from 'react';
-import Svg, { Circle, Ellipse, Path, Rect } from 'react-native-svg';
+import Svg, { Circle, Ellipse, G, Path, Rect } from 'react-native-svg';
 
 /** Any icon the app draws: our own set below, or a lucide icon. */
 export type IconComponent = ComponentType<{ size?: number; color?: string; strokeWidth?: number }>;
@@ -190,17 +190,56 @@ function drawn(parts: Part[]): IconComponent {
         strokeLinecap="round"
         strokeLinejoin="round"
       >
-        {parts.map(({ kind, filled, ...shape }, i) => {
-          const fill = filled ? { fill: color, fillOpacity: TINT } : { fill: 'none' };
-          const key = `${kind}-${i}`;
-          if (kind === 'path') return <Path key={key} {...(shape as { d: string })} {...fill} />;
-          if (kind === 'rect') return <Rect key={key} {...shape} {...fill} />;
-          if (kind === 'circle') return <Circle key={key} {...shape} {...fill} />;
-          return <Ellipse key={key} {...shape} {...fill} />;
-        })}
+        {partsOf(parts, color, null)}
       </Svg>
     );
   });
+}
+
+function partsOf(parts: Part[], color: string, tint: string | null) {
+  return parts.map(({ kind, filled, ...shape }, i) => {
+    const fill = filled
+      ? tint
+        ? { fill: tint }
+        : { fill: color, fillOpacity: TINT }
+      : { fill: 'none' };
+    const key = `${kind}-${i}`;
+    if (kind === 'path') return <Path key={key} {...(shape as { d: string })} {...fill} />;
+    if (kind === 'rect') return <Rect key={key} {...shape} {...fill} />;
+    if (kind === 'circle') return <Circle key={key} {...shape} {...fill} />;
+    return <Ellipse key={key} {...shape} {...fill} />;
+  });
+}
+
+/** An icon placed inside a larger SVG drawing, its 24 grid scaled to `size` at (x, y). */
+export function IconGlyph({
+  name,
+  x,
+  y,
+  size,
+  color,
+  tint,
+  strokeWidth = 2.2,
+}: {
+  name: DrawnIconName;
+  x: number;
+  y: number;
+  size: number;
+  color: string;
+  tint?: string;
+  strokeWidth?: number;
+}) {
+  return (
+    <G
+      transform={`translate(${x} ${y}) scale(${size / 24})`}
+      stroke={color}
+      strokeWidth={strokeWidth}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      {partsOf(PARTS[name], color, tint ?? null)}
+    </G>
+  );
 }
 
 export const icons = Object.fromEntries(
