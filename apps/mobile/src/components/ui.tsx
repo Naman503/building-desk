@@ -10,7 +10,7 @@ import {
 } from '@building-desk/shared';
 import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
-import { type LucideIcon, TriangleAlert, WifiOff } from 'lucide-react-native';
+import { TriangleAlert, WifiOff } from 'lucide-react-native';
 import { type ReactNode, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -36,6 +36,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { brandGradient, elevation, type Theme, type as typeStyles, useTheme } from '../lib/theme';
+import type { IconComponent } from './icons';
 
 const SPRING = { damping: 18, stiffness: 320, mass: 0.7 };
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
@@ -128,7 +129,7 @@ export function Button({
 }: Omit<PressableProps, 'style' | 'children'> & {
   title: string;
   variant?: ButtonVariant;
-  icon?: LucideIcon;
+  icon?: IconComponent;
   busy?: boolean;
   compact?: boolean;
   style?: StyleProp<ViewStyle>;
@@ -238,7 +239,7 @@ export function IconTile({
   tone = 'brand',
   size = 44,
 }: {
-  icon: LucideIcon;
+  icon: IconComponent;
   tone?: Tone;
   size?: number;
 }) {
@@ -282,7 +283,7 @@ export function CenterMessage({
   body,
   action,
 }: {
-  icon?: LucideIcon;
+  icon?: IconComponent;
   tone?: Tone;
   title: string;
   body?: string;

@@ -1,19 +1,11 @@
 import { CATEGORY_LABELS, categoryTone, type RequestSummary } from '@building-desk/shared';
 import { useRouter } from 'expo-router';
-import {
-  CircleCheck,
-  type LucideIcon,
-  MessageCircle,
-  Plus,
-  Search,
-  Siren,
-  X,
-} from 'lucide-react-native';
+import { CircleCheck, MessageCircle, Plus, Search, Siren, X } from 'lucide-react-native';
 import { type ReactNode, useState } from 'react';
 import { Pressable, ScrollView, TextInput, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { categoryIcon } from '../../components/icons';
+import { categoryIcon, type IconComponent } from '../../components/icons';
 import { Button, IconTile, PressableScale, StatusBadge, T } from '../../components/ui';
 import { useMyRequests } from '../../lib/queries';
 import { type FindResult, find, highlight } from '../../lib/search';
@@ -51,7 +43,7 @@ function Row({
   onPress,
   first,
 }: {
-  icon: LucideIcon;
+  icon: IconComponent;
   tone: Parameters<typeof IconTile>[0]['tone'];
   title: string;
   sub: string;

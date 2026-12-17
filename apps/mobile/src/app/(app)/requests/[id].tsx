@@ -12,7 +12,6 @@ import {
   Building2,
   CircleCheck,
   Clock,
-  type LucideIcon,
   MapPin,
   RotateCcw,
   SearchX,
@@ -32,7 +31,7 @@ import {
 } from 'react-native';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import { z } from 'zod';
-import { categoryIcon } from '../../../components/icons';
+import { categoryIcon, type IconComponent } from '../../../components/icons';
 import { Photos } from '../../../components/Photos';
 import { TrackerSteps } from '../../../components/Tracker';
 import {
@@ -62,7 +61,7 @@ const ACTIONS: Partial<
     {
       label: string;
       variant: 'primary' | 'secondary' | 'danger';
-      icon: LucideIcon;
+      icon: IconComponent;
       confirm?: string;
     }
   >
@@ -361,7 +360,15 @@ function Composer({
   );
 }
 
-function Detail({ icon: Icon, label, value }: { icon: LucideIcon; label: string; value: string }) {
+function Detail({
+  icon: Icon,
+  label,
+  value,
+}: {
+  icon: IconComponent;
+  label: string;
+  value: string;
+}) {
   const { c } = useTheme();
   return (
     <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
