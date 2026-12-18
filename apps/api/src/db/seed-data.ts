@@ -32,6 +32,7 @@ export const DEMO_USERS = {
 export type DemoUserKey = keyof typeof DEMO_USERS;
 
 const TABLES = [
+  'audit_log',
   'duplicate_hints',
   'ai_calls',
   'ai_settings',

@@ -22,6 +22,7 @@ import type { Db } from '../db/client';
 import { aiCalls, aiSettings, duplicateHints, maintenanceRequests, users } from '../db/schema';
 import { HttpError } from '../lib/problem';
 import type { AuthUser, Deps } from '../types';
+import { audit } from './audit';
 import { getRequestDetail, loadVisible } from './requests';
 
 type AiDeps = Pick<Deps, 'db' | 'env' | 'ai' | 'logger'>;
@@ -91,10 +92,15 @@ export async function saveAiSettings(deps: AiDeps, admin: AuthUser, body: AiSett
     updatedBy: admin.id,
     updatedAt: new Date(),
   };
-  await deps.db
-    .insert(aiSettings)
-    .values({ id: 1, ...values })
-    .onConflictDoUpdate({ target: aiSettings.id, set: values });
+  await deps.db.transaction(async (tx) => {
+    await tx
+      .insert(aiSettings)
+      .values({ id: 1, ...values })
+      .onConflictDoUpdate({ target: aiSettings.id, set: values });
+    await audit(tx, admin.id, 'ai_settings_changed', {
+      data: { provider: body.provider, model: body.provider ? body.model : null },
+    });
+  });
   return getAiSettings(deps);
 }
 

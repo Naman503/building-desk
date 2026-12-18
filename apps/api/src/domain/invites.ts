@@ -5,6 +5,7 @@ import { buildings, invites, tenancies, units, users } from '../db/schema';
 import { inviteCode, sha256 } from '../lib/crypto';
 import { conflict, notFound } from '../lib/problem';
 import type { AuthUser } from '../types';
+import { audit } from './audit';
 
 const INVITE_TTL_DAYS = 7;
 const NONE = ['00000000-0000-0000-0000-000000000000'];
@@ -167,6 +168,9 @@ export async function createInvite(
       })
       .returning();
     if (!row) throw new Error('Failed to create invite');
+    await audit(tx, user.id, 'tenant_invited', {
+      data: { name: row.name, unit: `${unit.buildingName} ${unit.label}` },
+    });
     return {
       id: row.id,
       name: row.name,
@@ -182,13 +186,16 @@ export async function createInvite(
 
 export async function revokeInvite(db: Db, user: AuthUser, id: string) {
   const [row] = await db
-    .select({ id: invites.id, usedAt: invites.usedAt })
+    .select({ id: invites.id, usedAt: invites.usedAt, name: invites.name })
     .from(invites)
     .innerJoin(units, eq(units.id, invites.unitId))
     .where(and(eq(invites.id, id), inArray(units.buildingId, scopeIds(user))));
   if (!row) throw notFound('Invite');
   if (row.usedAt) throw conflict('invite_used', 'This invite was already used');
-  await db.update(invites).set({ revokedAt: new Date() }).where(eq(invites.id, id));
+  await db.transaction(async (tx) => {
+    await tx.update(invites).set({ revokedAt: new Date() }).where(eq(invites.id, id));
+    await audit(tx, user.id, 'invite_revoked', { data: { name: row.name } });
+  });
 }
 
 /** Ends a tenancy (move-out): the account is disabled and all its sessions stop working. */
@@ -210,5 +217,6 @@ export async function deactivateTenant(db: Db, user: AuthUser, tenantId: string)
   await db.transaction(async (tx) => {
     await tx.update(tenancies).set({ active: false }).where(eq(tenancies.id, row.tenancyId));
     await tx.update(users).set({ status: 'disabled' }).where(eq(users.id, tenantId));
+    await audit(tx, user.id, 'tenancy_ended', { subjectId: tenantId });
   });
 }

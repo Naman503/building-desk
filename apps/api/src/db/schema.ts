@@ -1,6 +1,7 @@
 import {
   AI_FEATURES,
   AI_PROVIDERS,
+  AUDIT_ACTIONS,
   BEST_TIMES,
   CATEGORIES,
   PHOTO_STATUSES,
@@ -252,7 +253,11 @@ export const requestEvents = pgTable(
       .notNull()
       .default(sql`clock_timestamp()`),
   },
-  (t) => [index('request_events_request_idx').on(t.requestId, t.createdAt)],
+  (t) => [
+    index('request_events_request_idx').on(t.requestId, t.createdAt),
+    // The admin activity log pages through every event, newest first.
+    index('request_events_created_idx').on(t.createdAt, t.id),
+  ],
 );
 
 export const attachments = pgTable(
@@ -342,3 +347,23 @@ export const duplicateHints = pgTable('duplicate_hints', {
 
 export type DbUser = typeof users.$inferSelect;
 export type DbRequest = typeof maintenanceRequests.$inferSelect;
+
+export const auditActionEnum = pgEnum('audit_action', AUDIT_ACTIONS);
+
+/**
+ * Who changed an account, an invite or a system setting, and when. Request changes have their
+ * own timeline in request_events. Holds names of what changed, never passwords or codes.
+ */
+export const auditLog = pgTable(
+  'audit_log',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    actorId: uuid('actor_id').references(() => users.id, { onDelete: 'set null' }),
+    action: auditActionEnum('action').notNull(),
+    subjectId: uuid('subject_id').references(() => users.id, { onDelete: 'set null' }),
+    /** Short facts for the activity list, e.g. the unit an invite is for. */
+    data: jsonb('data').notNull().default({}),
+    createdAt: createdAt(),
+  },
+  (t) => [index('audit_log_created_idx').on(t.createdAt)],
+);
