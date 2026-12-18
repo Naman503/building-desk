@@ -71,6 +71,14 @@ New tenant: in the app choose **I have an invite code** and use `MAPLE1A2` with
    *In progress*, then *Resolved*.
 3. Ana's app shows each change within a second.
 
+## Screenshots
+
+Tenant app on the iOS Simulator (iPhone 17, iOS 26), development build:
+
+| Home | Live request | Report |
+|---|---|---|
+| <img src="docs/screenshots/01-home.png" width="240"> | <img src="docs/screenshots/02-request-live.png" width="240"> | <img src="docs/screenshots/03-report-form.png" width="240"> |
+
 ## AI (optional)
 
 AI is off until the admin turns it on (portal → Settings → AI). Without a provider, triage
