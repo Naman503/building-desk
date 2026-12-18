@@ -5,6 +5,10 @@ const boolFromString = z
   .transform((v) => v === 'true')
   .optional();
 
+/** Optional secret or URL; an empty value (as docker compose passes an unset variable) is unset. */
+const optional = <T extends z.ZodType>(schema: T) =>
+  z.preprocess((v) => (v === '' ? undefined : v), schema.optional());
+
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().default(3000),
@@ -45,6 +49,16 @@ const envSchema = z.object({
   S3_FORCE_PATH_STYLE: boolFromString,
   /** Where photos are processed: in the API process, or "off" when separate workers run. */
   PHOTO_WORKER: z.enum(['inline', 'off']).default('inline'),
+  /**
+   * AI provider keys. Each is optional: the admin picks a provider in the portal, and only a
+   * provider whose key (or local server URL) is set here can be switched on.
+   */
+  ANTHROPIC_API_KEY: optional(z.string()),
+  OPENAI_API_KEY: optional(z.string()),
+  GEMINI_API_KEY: optional(z.string()),
+  /** An OpenAI-compatible local server, e.g. Ollama at http://localhost:11434/v1. */
+  LOCAL_AI_BASE_URL: optional(z.url()),
+  LOCAL_AI_API_KEY: optional(z.string()),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
 });
 

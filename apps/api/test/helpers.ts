@@ -1,4 +1,6 @@
+import type { AiProvider } from '@building-desk/shared';
 import { afterAll, beforeAll, beforeEach, inject } from 'vitest';
+import type { AiConnector, AiTask } from '../src/ai/providers';
 import { createApp } from '../src/app';
 import { createDb } from '../src/db/client';
 import {
@@ -16,6 +18,38 @@ import { type HubOptions, RealtimeHub } from '../src/realtime/hub';
 import { MemoryPhotoStore } from '../src/storage/photo-store';
 
 export const TEST_ORIGIN = 'http://localhost:5173';
+
+/**
+ * A stand-in for the AI providers. `reply` decides each answer (throw to simulate a failed
+ * call); `configured` lists the providers the "server" has keys for; `asked` records tasks.
+ */
+export class FakeAi {
+  configured = new Set<AiProvider>(['anthropic', 'openai', 'gemini', 'local']);
+  asked: AiTask<unknown>[] = [];
+  reply: (task: AiTask<unknown>) => unknown = () => {
+    throw new Error('No reply set for this test');
+  };
+
+  reset() {
+    this.configured = new Set(['anthropic', 'openai', 'gemini', 'local']);
+    this.asked = [];
+    this.reply = () => {
+      throw new Error('No reply set for this test');
+    };
+  }
+
+  connector: AiConnector = (provider, model) =>
+    this.configured.has(provider)
+      ? {
+          provider,
+          model,
+          ask: async <T>(task: AiTask<T>) => {
+            this.asked.push(task as AiTask<unknown>);
+            return task.schema.parse(this.reply(task as AiTask<unknown>));
+          },
+        }
+      : null;
+}
 
 /**
  * A fresh, seeded database before every test and an app instance wired to it.
@@ -37,20 +71,32 @@ export function setupTestApp(
   const logger = createLogger('silent');
   const realtime = new RealtimeHub(env.DATABASE_URL, logger, hubOptions);
   const photos = new MemoryPhotoStore();
+  const ai = new FakeAi();
+  const deps = () => ({
+    db,
+    env,
+    logger,
+    realtime,
+    photos,
+    limits: new MemoryLimitStore(),
+    ai: ai.connector,
+  });
   const ctx = {
+    ai,
     env,
     db,
     logger,
     realtime,
     photos,
-    app: createApp({ db, env, logger, realtime, photos, limits: new MemoryLimitStore() }),
+    app: createApp(deps()),
     seed: undefined as unknown as Awaited<ReturnType<typeof seedDemoData>>,
   };
   const passwordHash = hashPassword(DEMO_PASSWORD);
 
   beforeEach(async () => {
     // A new app per test, so in-memory rate limits start empty.
-    ctx.app = createApp({ db, env, logger, realtime, photos, limits: new MemoryLimitStore() });
+    ctx.app = createApp(deps());
+    ai.reset();
     photos.objects.clear();
     await resetDatabase(db);
     ctx.seed = await seedDemoData(db, { passwordHash: await passwordHash });
@@ -91,6 +137,7 @@ export function api(app: App) {
     post: (path: string, body?: unknown, token?: string, headers?: Record<string, string>) =>
       call('POST', path, { body, token, headers }),
     patch: (path: string, body?: unknown, token?: string) => call('PATCH', path, { body, token }),
+    put: (path: string, body?: unknown, token?: string) => call('PUT', path, { body, token }),
     delete: (path: string, token?: string) => call('DELETE', path, { token }),
   };
 }

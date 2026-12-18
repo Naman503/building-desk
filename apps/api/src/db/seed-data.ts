@@ -27,10 +27,14 @@ export const DEMO_USERS = {
   ana: { email: 'ana.tenant@example.com', name: 'Ana Silva', role: 'tenant' },
   ben: { email: 'ben.tenant@example.com', name: 'Ben Carter', role: 'tenant' },
   carla: { email: 'carla.tenant@example.com', name: 'Carla Diaz', role: 'tenant' },
+  asha: { email: 'admin@example.com', name: 'Asha Rao', role: 'admin' },
 } as const;
 export type DemoUserKey = keyof typeof DEMO_USERS;
 
 const TABLES = [
+  'duplicate_hints',
+  'ai_calls',
+  'ai_settings',
   'request_events',
   'attachments',
   'maintenance_requests',

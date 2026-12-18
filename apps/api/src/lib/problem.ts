@@ -87,5 +87,6 @@ const PROBLEM_DESCRIPTIONS = {
   415: 'Unsupported media type',
   422: 'Idempotency key reused with a different body',
   429: 'Too many requests',
+  502: 'The AI provider did not answer in time or gave an unusable answer',
   503: 'Temporarily unavailable; retry after the Retry-After delay',
 } as const;

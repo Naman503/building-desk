@@ -1,4 +1,6 @@
 import {
+  AI_FEATURES,
+  AI_PROVIDERS,
   BEST_TIMES,
   CATEGORIES,
   PHOTO_STATUSES,
@@ -10,6 +12,7 @@ import { sql } from 'drizzle-orm';
 import {
   bigserial,
   boolean,
+  check,
   customType,
   index,
   integer,
@@ -40,6 +43,8 @@ export const categoryEnum = pgEnum('category', CATEGORIES);
 export const urgencyEnum = pgEnum('urgency', URGENCIES);
 export const bestTimeEnum = pgEnum('best_time', BEST_TIMES);
 export const photoStatusEnum = pgEnum('photo_status', PHOTO_STATUSES);
+export const aiProviderEnum = pgEnum('ai_provider', AI_PROVIDERS);
+export const aiFeatureEnum = pgEnum('ai_feature', AI_FEATURES);
 export const eventTypeEnum = pgEnum('request_event_type', [
   'created',
   'updated',
@@ -285,6 +290,55 @@ export const attachments = pgTable(
     uniqueIndex('attachments_uploader_key_uq').on(t.uploaderId, t.idempotencyKey),
   ],
 );
+
+/**
+ * The admin's AI choices: one row, id 1. API keys are never stored here; they come from
+ * environment variables, so a database leak exposes no provider credentials.
+ */
+export const aiSettings = pgTable(
+  'ai_settings',
+  {
+    id: integer('id').primaryKey().default(1),
+    /** Null: AI off, every feature uses its plain fallback. */
+    provider: aiProviderEnum('provider'),
+    model: text('model').notNull().default('claude-haiku-5-5'),
+    triage: boolean('triage').notNull().default(true),
+    duplicates: boolean('duplicates').notNull().default(true),
+    helpers: boolean('helpers').notNull().default(true),
+    updatedBy: uuid('updated_by').references(() => users.id),
+    updatedAt: timestamp('updated_at', { withTimezone: true }),
+  },
+  (t) => [check('ai_settings_single_row', sql`${t.id} = 1`)],
+);
+
+/** One row per provider call, for the admin's usage view. Holds no prompt or answer text. */
+export const aiCalls = pgTable(
+  'ai_calls',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    feature: aiFeatureEnum('feature').notNull(),
+    provider: aiProviderEnum('provider').notNull(),
+    model: text('model').notNull(),
+    ok: boolean('ok').notNull(),
+    ms: integer('ms').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('ai_calls_created_idx').on(t.createdAt)],
+);
+
+/** The duplicate check's answer for a request, worked out once and kept. */
+export const duplicateHints = pgTable('duplicate_hints', {
+  requestId: uuid('request_id')
+    .primaryKey()
+    .references(() => maintenanceRequests.id, { onDelete: 'cascade' }),
+  /** Null: checked, nothing alike. */
+  candidateId: uuid('candidate_id').references(() => maintenanceRequests.id, {
+    onDelete: 'cascade',
+  }),
+  reason: text('reason'),
+  source: text('source', { enum: ['ai', 'similarity'] }),
+  checkedAt: timestamp('checked_at', { withTimezone: true }).notNull().defaultNow(),
+});
 
 export type DbUser = typeof users.$inferSelect;
 export type DbRequest = typeof maintenanceRequests.$inferSelect;

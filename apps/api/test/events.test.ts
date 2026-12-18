@@ -197,6 +197,7 @@ async function appWithHub(options: HubOptions) {
       realtime: hub,
       photos: ctx.photos,
       limits: new MemoryLimitStore(),
+      ai: ctx.ai.connector,
     }),
   };
 }

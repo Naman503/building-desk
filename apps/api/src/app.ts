@@ -9,6 +9,7 @@ import { requestId } from 'hono/request-id';
 import { secureHeaders } from 'hono/secure-headers';
 import { HttpError, problemResponse, validationError } from './lib/problem';
 import { adminRoutes } from './routes/admin';
+import { aiRoutes } from './routes/ai';
 import { authRoutes } from './routes/auth';
 import { eventRoutes } from './routes/events';
 import { healthRoutes } from './routes/health';
@@ -104,6 +105,7 @@ export function createApp(deps: Deps) {
   app.route('/v1', adminRoutes());
   app.route('/v1', eventRoutes());
   app.route('/v1', photoRoutes());
+  app.route('/v1', aiRoutes());
 
   app.openAPIRegistry.registerComponent('securitySchemes', 'bearerAuth', {
     type: 'http',

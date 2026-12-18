@@ -1,4 +1,5 @@
 import type { Role } from '@building-desk/shared';
+import type { AiConnector } from './ai/providers';
 import type { Db } from './db/client';
 import type { Env } from './env';
 import type { Logger } from './lib/logger';
@@ -31,6 +32,8 @@ export type Deps = {
   photos: PhotoStore;
   /** Rate-limit counts: shared through Postgres in the server, in memory in tests. */
   limits: LimitStore;
+  /** Opens the admin's chosen AI provider; tests pass a fake. */
+  ai: AiConnector;
 };
 
 export type AppEnv = {

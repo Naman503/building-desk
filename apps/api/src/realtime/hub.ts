@@ -37,6 +37,8 @@ export function canSee(user: AuthUser, change: RequestChange): boolean {
       return change.assigneeId === user.id && user.buildingIds.includes(change.buildingId);
     case 'manager':
       return user.buildingIds.includes(change.buildingId);
+    case 'admin':
+      return false;
   }
 }
 

@@ -21,6 +21,7 @@ import type { Db, DbOrTx } from '../db/client';
 import {
   attachments,
   buildings,
+  duplicateHints,
   requestEvents,
   maintenanceRequests as requests,
   staffBuildings,
@@ -48,6 +49,9 @@ export function visibleTo(user: AuthUser): SQL {
       return and(eq(requests.assigneeId, user.id), inBuildings(user)) as SQL;
     case 'manager':
       return inBuildings(user);
+    case 'admin':
+      // Admins run system settings and see no requests.
+      return sql`false`;
   }
 }
 
@@ -410,6 +414,10 @@ export async function updateRequest(
     if (Object.keys(diff).length === 0) return;
 
     await tx.update(requests).set(diff).where(eq(requests.id, id));
+    // New wording may match a different earlier report, or none: check again next time.
+    if ('title' in diff || 'description' in diff) {
+      await tx.delete(duplicateHints).where(eq(duplicateHints.requestId, id));
+    }
     await tx.insert(requestEvents).values({
       requestId: id,
       actorId: user.id,

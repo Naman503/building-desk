@@ -1,4 +1,5 @@
 import { serve } from '@hono/node-server';
+import { connectorFromEnv } from './ai/providers';
 import { createApp } from './app';
 import { createDb } from './db/client';
 import { loadEnv } from './env';
@@ -33,6 +34,7 @@ const app = createApp({
   realtime,
   photos,
   limits: new PostgresLimitStore(db),
+  ai: connectorFromEnv(env),
 });
 
 const server = serve({ fetch: app.fetch, port: env.PORT }, (info) => {
