@@ -19,6 +19,7 @@ import {
   ArrowLeft,
   Check,
   Clock,
+  Eye,
   ImagePlus,
   KeyRound,
   Loader2,
@@ -35,6 +36,7 @@ import { Dialog } from '../components/Dialog';
 import { Button, ErrorState, inputClass } from '../components/ui';
 import { actionLabel, orderActions } from '../lib/actions';
 import { ApiError } from '../lib/api';
+import { useUser } from '../lib/auth';
 import { formatDateTime, timeAgo } from '../lib/format';
 import {
   isRetryableUpload,
@@ -145,6 +147,7 @@ function Progress({ status }: { status: RequestStatus }) {
 }
 
 function Detail({ request: r }: { request: RequestDetail }) {
+  const readOnly = useUser().role === 'admin';
   return (
     <div className="mx-auto max-w-5xl">
       <BackLink />
@@ -164,6 +167,12 @@ function Detail({ request: r }: { request: RequestDetail }) {
           </span>
         </div>
       </header>
+      {readOnly && (
+        <p className="mt-5 flex items-center gap-2 rounded-2xl border border-line bg-raise px-4 py-3 text-sm text-muted">
+          <Eye className="size-4 shrink-0" aria-hidden />
+          View only. Admins can read every request; the building's manager makes changes.
+        </p>
+      )}
       <DuplicateBanner request={r} />
       <Progress status={r.status} />
 
@@ -176,7 +185,7 @@ function Detail({ request: r }: { request: RequestDetail }) {
             <p className="mt-2 whitespace-pre-wrap leading-relaxed">{r.description}</p>
           </section>
           <Photos request={r} />
-          <Timeline request={r} />
+          <Timeline request={r} readOnly={readOnly} />
         </div>
         <aside className="space-y-4">
           {/* An open request needs a technician before anything else. */}
@@ -184,7 +193,7 @@ function Detail({ request: r }: { request: RequestDetail }) {
           <StatusPanel request={r} />
           {r.status !== 'open' && r.canAssign && <AssignPanel request={r} />}
           {r.canEdit && <TriagePanel request={r} />}
-          <SummaryPanel request={r} />
+          {!readOnly && <SummaryPanel request={r} />}
           <TenantPanel request={r} />
         </aside>
       </div>
@@ -537,7 +546,7 @@ function TenantPanel({ request: r }: { request: RequestDetail }) {
   );
 }
 
-function Timeline({ request: r }: { request: RequestDetail }) {
+function Timeline({ request: r, readOnly }: { request: RequestDetail; readOnly: boolean }) {
   return (
     <section aria-labelledby="timeline" className="mt-10">
       <h2 id="timeline" className="text-sm font-semibold">
@@ -556,7 +565,9 @@ function Timeline({ request: r }: { request: RequestDetail }) {
           </li>
         ))}
       </ol>
-      {r.status !== 'closed' && r.status !== 'cancelled' && <CommentBox requestId={r.id} />}
+      {!readOnly && r.status !== 'closed' && r.status !== 'cancelled' && (
+        <CommentBox requestId={r.id} />
+      )}
     </section>
   );
 }

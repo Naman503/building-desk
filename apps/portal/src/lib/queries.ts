@@ -1,4 +1,6 @@
 import type {
+  ActivityPage,
+  AdminOverview,
   AiFeatures,
   AiSettings,
   AiSettingsBody,
@@ -7,6 +9,8 @@ import type {
   Dashboard,
   DuplicateCheck,
   ListRequestsQuery,
+  PeoplePage,
+  Person,
   RequestDetail,
   RequestList,
   RequestStatus,
@@ -16,13 +20,19 @@ import type {
   Urgency,
 } from '@building-desk/shared';
 import { photoRecheckInterval } from '@building-desk/shared';
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { ApiError, api } from './api';
 
 export type Filters = Partial<
-  Pick<ListRequestsQuery, 'status' | 'urgency' | 'category' | 'assigneeId' | 'q'>
+  Pick<ListRequestsQuery, 'status' | 'urgency' | 'category' | 'buildingId' | 'assigneeId' | 'q'>
 >;
 
 function toSearch(filters: Filters, cursor?: string) {
@@ -45,6 +55,13 @@ export const keys = {
   aiFeatures: ['ai', 'features'] as const,
   aiSettings: ['ai', 'settings'] as const,
   duplicate: (id: string) => ['ai', 'duplicate', id] as const,
+  // Not under stats: the admin hears every event in every building, and refetching these
+  // heavier queries on each one would be wasteful. They refresh on focus and after a minute.
+  admin: ['admin'] as const,
+  overview: (buildingId?: string) => ['admin', 'overview', buildingId ?? 'all'] as const,
+  activity: (kind?: string) => ['admin', 'activity', kind ?? 'all'] as const,
+  buildings: ['buildings'] as const,
+  people: ['people'] as const,
 };
 
 export function useRequestList(filters: Filters, enabled = true) {
@@ -286,4 +303,75 @@ export const useTestAi = () =>
       api<AiTestResult>('/admin/ai/test', { method: 'POST', body }),
     onError: (err) =>
       toast.error(err instanceof ApiError ? err.message : 'Could not run the test. Try again.'),
+  });
+
+// Admin console --------------------------------------------------------------------------------
+
+export const useAdminOverview = (buildingId?: string) =>
+  useQuery({
+    queryKey: keys.overview(buildingId),
+    queryFn: () =>
+      api<AdminOverview>(`/admin/overview${buildingId ? `?buildingId=${buildingId}` : ''}`),
+    placeholderData: keepPreviousData,
+    staleTime: 60_000,
+  });
+
+export const useBuildings = (enabled = true) =>
+  useQuery({
+    queryKey: keys.buildings,
+    queryFn: () => api<{ id: string; name: string }[]>('/admin/buildings'),
+    staleTime: 5 * 60_000,
+    enabled,
+  });
+
+export type PeopleFilters = {
+  role?: Person['role'];
+  status?: Person['status'];
+  q?: string;
+  page: number;
+};
+
+export const usePeople = (filters: PeopleFilters) =>
+  useQuery({
+    queryKey: [...keys.people, filters],
+    queryFn: () => {
+      const p = new URLSearchParams();
+      for (const [k, v] of Object.entries(filters)) if (v) p.set(k, String(v));
+      return api<PeoplePage>(`/admin/people?${p}`);
+    },
+    placeholderData: keepPreviousData,
+  });
+
+export function useSetAccess() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, status }: { id: string; status: Person['status'] }) =>
+      api<Person>(`/admin/people/${id}/access`, { method: 'PUT', body: { status } }),
+    onSuccess: (person) => {
+      qc.invalidateQueries({ queryKey: keys.people });
+      // People counts on the overview and the new entry in the activity log.
+      qc.invalidateQueries({ queryKey: keys.admin });
+      toast.success(
+        person.status === 'disabled'
+          ? `${person.name} is suspended and signed out`
+          : `${person.name} can sign in again`,
+      );
+    },
+    onError: (err) =>
+      toast.error(err instanceof ApiError ? err.message : 'Could not change access. Try again.'),
+  });
+}
+
+export const useActivity = (kind?: ActivityPage['items'][number]['kind']) =>
+  useInfiniteQuery({
+    queryKey: keys.activity(kind),
+    queryFn: ({ pageParam }) => {
+      const p = new URLSearchParams();
+      if (kind) p.set('kind', kind);
+      if (pageParam) p.set('before', pageParam);
+      return api<ActivityPage>(`/admin/activity?${p}`);
+    },
+    initialPageParam: '' as string,
+    getNextPageParam: (last) => last.nextBefore ?? undefined,
+    staleTime: 60_000,
   });

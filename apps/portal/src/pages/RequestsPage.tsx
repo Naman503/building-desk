@@ -14,7 +14,7 @@ import { Kpis } from '../components/Kpis';
 import { Button, Card, EmptyState, ErrorState, inputClass, SkeletonRows } from '../components/ui';
 import { useUser } from '../lib/auth';
 import { timeAgo } from '../lib/format';
-import { type Filters, useRequestList, useStaff, useStats } from '../lib/queries';
+import { type Filters, useBuildings, useRequestList, useStaff, useStats } from '../lib/queries';
 
 const TABS: { value: Filters['status'] | 'all'; label: string }[] = [
   { value: 'active', label: 'Active' },
@@ -29,13 +29,16 @@ const TABS: { value: Filters['status'] | 'all'; label: string }[] = [
 
 export function RequestsPage() {
   const user = useUser();
-  const isManager = user.role === 'manager';
+  const isAdmin = user.role === 'admin';
+  // Managers and the admin see every request they cover; a technician sees their own work.
+  const isManager = user.role === 'manager' || isAdmin;
   const [params, setParams] = useSearchParams();
   const status = (params.get('status') ?? 'active') as Filters['status'] | 'all';
   const filters: Filters = {
     status: status === 'all' ? undefined : status,
     urgency: (params.get('urgency') as Filters['urgency']) || undefined,
     category: (params.get('category') as Filters['category']) || undefined,
+    buildingId: params.get('building') || undefined,
     assigneeId: params.get('assignee') || undefined,
     q: params.get('q') || undefined,
   };
@@ -48,11 +51,12 @@ export function RequestsPage() {
   };
 
   const stats = useStats();
-  const staff = useStaff(isManager);
+  const staff = useStaff(user.role === 'manager');
+  const buildings = useBuildings(isAdmin);
   const list = useRequestList(filters);
   const items = list.data?.pages.flatMap((p) => p.items) ?? [];
   const hasFilters = Boolean(
-    filters.urgency || filters.category || filters.assigneeId || filters.q,
+    filters.urgency || filters.category || filters.buildingId || filters.assigneeId || filters.q,
   );
 
   return (
@@ -62,7 +66,11 @@ export function RequestsPage() {
           {isManager ? 'Requests' : 'My work'}
         </h1>
         <p className="mt-1 text-sm text-muted">
-          {isManager ? 'Everything reported in your buildings.' : 'Requests assigned to you.'}
+          {isAdmin
+            ? 'Every request in every building. You can read them all; managers make the changes.'
+            : isManager
+              ? 'Everything reported in your buildings.'
+              : 'Requests assigned to you.'}
         </p>
       </header>
 
@@ -123,7 +131,22 @@ export function RequestsPage() {
             </option>
           ))}
         </select>
-        {isManager && (
+        {isAdmin && (
+          <select
+            aria-label="Building"
+            value={filters.buildingId ?? ''}
+            onChange={(e) => setParam('building', e.target.value)}
+            className={`${inputClass} sm:w-44`}
+          >
+            <option value="">Every building</option>
+            {buildings.data?.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.name}
+              </option>
+            ))}
+          </select>
+        )}
+        {user.role === 'manager' && (
           <select
             aria-label="Technician"
             value={filters.assigneeId ?? ''}

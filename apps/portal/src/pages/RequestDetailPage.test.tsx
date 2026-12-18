@@ -4,11 +4,13 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RequestDetailPage } from './RequestDetailPage';
 
+const signedIn = vi.hoisted(() => ({ role: 'manager' }));
+
 vi.mock('../lib/auth', () => ({
   useUser: () => ({
     id: 'u1',
     name: 'Maya',
-    role: 'manager',
+    role: signedIn.role,
     email: 'm@x',
     unit: null,
     buildingIds: ['b'],
@@ -98,6 +100,30 @@ describe('RequestDetailPage access', () => {
     renderPage();
     expect(await screen.findByText('Ben')).toBeInTheDocument();
     expect(screen.queryByText(/building key|let you in/)).not.toBeInTheDocument();
+  });
+});
+
+describe('RequestDetailPage for an admin', () => {
+  const fetchMock = vi.fn<typeof fetch>();
+  beforeEach(() => {
+    signedIn.role = 'admin';
+    vi.stubGlobal('fetch', fetchMock);
+  });
+  afterEach(() => {
+    signedIn.role = 'manager';
+    vi.unstubAllGlobals();
+  });
+
+  it('is view only: no reply box, no AI helpers, no staff list', async () => {
+    fetchMock.mockImplementation(async () =>
+      json(200, detail({ attachments: [], canAddPhotos: false })),
+    );
+    renderPage();
+    expect(await screen.findByText(/View only/)).toBeInTheDocument();
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    expect(screen.queryByText('Add photo')).not.toBeInTheDocument();
+    const paths = fetchMock.mock.calls.map(([input]) => String(input));
+    expect(paths.some((p) => p.includes('/staff') || p.includes('/ai/'))).toBe(false);
   });
 });
 

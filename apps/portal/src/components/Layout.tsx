@@ -1,5 +1,6 @@
 import * as RadixDialog from '@radix-ui/react-dialog';
 import {
+  Activity,
   ClipboardList,
   KanbanSquare,
   LayoutDashboard,
@@ -11,6 +12,7 @@ import {
   Sparkles,
   Sun,
   Users,
+  UsersRound,
   X,
 } from 'lucide-react';
 import { Suspense, useState } from 'react';
@@ -169,10 +171,28 @@ function SidebarContent({
 
       <nav className="relative mt-4 flex flex-col gap-1" aria-label="Main">
         {user.role === 'admin' ? (
-          <NavLink to="/settings/ai" className={navClass} onClick={onNavigate}>
-            <Sparkles className="size-4" aria-hidden />
-            AI settings
-          </NavLink>
+          <>
+            <NavLink to="/admin" end className={navClass} onClick={onNavigate}>
+              <LayoutDashboard className="size-4" aria-hidden />
+              Overview
+            </NavLink>
+            <NavLink to="/requests" className={navClass} onClick={onNavigate}>
+              <ClipboardList className="size-4" aria-hidden />
+              Requests
+            </NavLink>
+            <NavLink to="/admin/people" className={navClass} onClick={onNavigate}>
+              <UsersRound className="size-4" aria-hidden />
+              People
+            </NavLink>
+            <NavLink to="/admin/activity" className={navClass} onClick={onNavigate}>
+              <Activity className="size-4" aria-hidden />
+              Activity
+            </NavLink>
+            <NavLink to="/settings/ai" className={navClass} onClick={onNavigate}>
+              <Sparkles className="size-4" aria-hidden />
+              AI settings
+            </NavLink>
+          </>
         ) : (
           <>
             <NavLink to="/" end className={navClass} onClick={onNavigate}>

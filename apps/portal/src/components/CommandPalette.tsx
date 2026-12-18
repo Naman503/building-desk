@@ -1,6 +1,7 @@
-import { CATEGORY_LABELS } from '@building-desk/shared';
+import { CATEGORY_LABELS, type Role } from '@building-desk/shared';
 import { Command } from 'cmdk';
 import {
+  Activity,
   ClipboardList,
   KanbanSquare,
   LayoutDashboard,
@@ -8,11 +9,13 @@ import {
   Monitor,
   Moon,
   Search,
+  Sparkles,
   Sun,
   Users,
+  UsersRound,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router';
+import { type NavigateFunction, useNavigate } from 'react-router';
 import { useAuth, useUser } from '../lib/auth';
 import { useRequestList } from '../lib/queries';
 import { useTheme } from '../lib/theme';
@@ -55,36 +58,7 @@ export function CommandPalette({
   }[] = [
     {
       heading: 'Go to',
-      items: [
-        {
-          label: 'Home',
-          words: 'Home dashboard overview',
-          icon: LayoutDashboard,
-          run: () => navigate('/'),
-        },
-        {
-          label: 'Requests',
-          words: 'Requests list',
-          icon: ClipboardList,
-          run: () => navigate('/requests'),
-        },
-        {
-          label: 'Board',
-          words: 'Board kanban',
-          icon: KanbanSquare,
-          run: () => navigate('/board'),
-        },
-        ...(user.role === 'manager'
-          ? [
-              {
-                label: 'Tenants',
-                words: 'Tenants invites units',
-                icon: Users,
-                run: () => navigate('/tenants'),
-              },
-            ]
-          : []),
-      ],
+      items: user.role === 'admin' ? adminPages(navigate) : staffPages(navigate, user.role),
     },
     {
       heading: 'Appearance',
@@ -201,3 +175,64 @@ function Item({
     </Command.Item>
   );
 }
+
+type Page = { label: string; words: string; icon: typeof Sun; run: () => void };
+
+const staffPages = (navigate: NavigateFunction, role: Role): Page[] => [
+  {
+    label: 'Home',
+    words: 'Home dashboard overview',
+    icon: LayoutDashboard,
+    run: () => navigate('/'),
+  },
+  {
+    label: 'Requests',
+    words: 'Requests list',
+    icon: ClipboardList,
+    run: () => navigate('/requests'),
+  },
+  { label: 'Board', words: 'Board kanban', icon: KanbanSquare, run: () => navigate('/board') },
+  ...(role === 'manager'
+    ? [
+        {
+          label: 'Tenants',
+          words: 'Tenants invites units',
+          icon: Users,
+          run: () => navigate('/tenants'),
+        },
+      ]
+    : []),
+];
+
+const adminPages = (navigate: NavigateFunction): Page[] => [
+  {
+    label: 'Overview',
+    words: 'Overview analytics home',
+    icon: LayoutDashboard,
+    run: () => navigate('/admin'),
+  },
+  {
+    label: 'Requests',
+    words: 'Requests list',
+    icon: ClipboardList,
+    run: () => navigate('/requests'),
+  },
+  {
+    label: 'People',
+    words: 'People accounts users tenants staff',
+    icon: UsersRound,
+    run: () => navigate('/admin/people'),
+  },
+  {
+    label: 'Activity',
+    words: 'Activity audit log history',
+    icon: Activity,
+    run: () => navigate('/admin/activity'),
+  },
+  {
+    label: 'AI settings',
+    words: 'AI settings provider model',
+    icon: Sparkles,
+    run: () => navigate('/settings/ai'),
+  },
+];

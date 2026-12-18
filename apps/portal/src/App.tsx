@@ -21,25 +21,38 @@ const BoardPage = lazy(() => import('./pages/BoardPage').then((m) => ({ default:
 const AiSettingsPage = lazy(() =>
   import('./pages/AiSettingsPage').then((m) => ({ default: m.AiSettingsPage })),
 );
+const AdminOverviewPage = lazy(() =>
+  import('./pages/AdminOverviewPage').then((m) => ({ default: m.AdminOverviewPage })),
+);
+const PeoplePage = lazy(() =>
+  import('./pages/PeoplePage').then((m) => ({ default: m.PeoplePage })),
+);
+const ActivityPage = lazy(() =>
+  import('./pages/ActivityPage').then((m) => ({ default: m.ActivityPage })),
+);
 const TenantsPage = lazy(() =>
   import('./pages/TenantsPage').then((m) => ({ default: m.TenantsPage })),
 );
 
 const AI_SETTINGS_PATH = '/settings/ai';
+const ADMIN_HOME = '/admin';
 
-type Audience = 'staff' | 'manager' | 'admin';
-
-/** Who may open a group of pages. Staff are technicians and managers. */
-export const allowed = (role: Role, audience: Audience) =>
-  audience === 'staff' ? role === 'technician' || role === 'manager' : role === audience;
-
-/** Where a role lands when it opens a page that is not for it. */
-export const homeFor = (role: Role) => (role === 'admin' ? AI_SETTINGS_PATH : '/');
+type Audience = 'staff' | 'readers' | 'manager' | 'admin';
 
 /**
- * Signed-in users only, and with `only`, just that audience. Admins run system settings and
- * see no buildings, so building pages send them to the AI settings, and the reverse.
+ * Who may open a group of pages. Staff are technicians and managers; readers are staff plus
+ * the admin, who can read every request but never change one.
  */
+export const allowed = (role: Role, audience: Audience) => {
+  if (audience === 'staff') return role === 'technician' || role === 'manager';
+  if (audience === 'readers') return role !== 'tenant';
+  return role === audience;
+};
+
+/** Where a role lands when it opens a page that is not for it. */
+export const homeFor = (role: Role) => (role === 'admin' ? ADMIN_HOME : '/');
+
+/** Signed-in users only, and with `only`, just that audience. */
 function RequireSignIn({ only }: { only?: Audience }) {
   const auth = useAuth();
   const location = useLocation();
@@ -60,14 +73,19 @@ export function App() {
           <Route element={<Layout />}>
             <Route element={<RequireSignIn only="staff" />}>
               <Route path="/" element={<DashboardPage />} />
+              <Route path="/board" element={<BoardPage />} />
+            </Route>
+            <Route element={<RequireSignIn only="readers" />}>
               <Route path="/requests" element={<RequestsPage />} />
               <Route path="/requests/:id" element={<RequestDetailPage />} />
-              <Route path="/board" element={<BoardPage />} />
             </Route>
             <Route element={<RequireSignIn only="manager" />}>
               <Route path="/tenants" element={<TenantsPage />} />
             </Route>
             <Route element={<RequireSignIn only="admin" />}>
+              <Route path={ADMIN_HOME} element={<AdminOverviewPage />} />
+              <Route path="/admin/people" element={<PeoplePage />} />
+              <Route path="/admin/activity" element={<ActivityPage />} />
               <Route path={AI_SETTINGS_PATH} element={<AiSettingsPage />} />
             </Route>
           </Route>

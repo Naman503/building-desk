@@ -28,8 +28,9 @@ function bar(x: number, w: number, y: number, base: number) {
   return `M${x},${base}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${base}Z`;
 }
 
-/** Requests reported and fixed per day over the last two weeks. */
-export function TrendChart({ days }: { days: Day[] }) {
+/** Requests reported and fixed per day over the last two weeks, or per week with `weekly`. */
+export function TrendChart({ days, weekly = false }: { days: Day[]; weekly?: boolean }) {
+  const span = weekly ? `the last ${days.length} weeks` : 'the last 14 days';
   const [hover, setHover] = useState<number | null>(null);
   const [table, setTable] = useState(false);
   const max = Math.max(1, ...days.flatMap((d) => [d.created, d.resolved]));
@@ -53,7 +54,9 @@ export function TrendChart({ days }: { days: Day[] }) {
     <figure>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="font-display text-lg font-semibold">Last 14 days</h2>
+          <h2 className="font-display text-lg font-semibold">
+            {weekly ? `Last ${days.length} weeks` : 'Last 14 days'}
+          </h2>
           <p className="text-sm text-muted">
             {totals.created} reported, {totals.resolved} fixed
           </p>
@@ -84,7 +87,7 @@ export function TrendChart({ days }: { days: Day[] }) {
           <thead className="text-xs text-muted">
             <tr>
               <th scope="col" className="py-1.5 font-medium">
-                Day
+                {weekly ? 'Week of' : 'Day'}
               </th>
               <th scope="col" className="py-1.5 text-right font-medium">
                 Reported
@@ -113,7 +116,7 @@ export function TrendChart({ days }: { days: Day[] }) {
             viewBox={`0 0 ${W} ${H}`}
             className="h-auto w-full overflow-visible"
             role="img"
-            aria-label={`Bar chart: ${totals.created} requests reported and ${totals.resolved} fixed in the last 14 days. Use Show table for the daily numbers.`}
+            aria-label={`Bar chart: ${totals.created} requests reported and ${totals.resolved} fixed in ${span}. Use Show table for the numbers.`}
           >
             {[0, top / 2, top].map((v) => (
               <g key={v}>
@@ -155,7 +158,11 @@ export function TrendChart({ days }: { days: Day[] }) {
                   <path d={bar(cx + 1, barW, y(d.resolved), base)} fill={SERIES[1].fill} />
                   {(i === 0 || i === days.length - 1 || i === Math.floor(days.length / 2)) && (
                     <text x={cx} y={H - 6} textAnchor="middle" className="fill-faint text-[10px]">
-                      {i === days.length - 1 ? 'Today' : short.format(asDate(d.date))}
+                      {i === days.length - 1
+                        ? weekly
+                          ? 'This week'
+                          : 'Today'
+                        : short.format(asDate(d.date))}
                     </text>
                   )}
                   {/* biome-ignore lint/a11y/noStaticElementInteractions: mouse hover hit area, wider than the bars; keyboard and screen readers use the table view */}
@@ -182,7 +189,11 @@ export function TrendChart({ days }: { days: Day[] }) {
                   : { right: `calc(${100 - pct(hover)}% + ${slotPct / 2}% + 6px)` }
               }
             >
-              <p className="font-medium text-ink">{long.format(asDate(hovered.date))}</p>
+              <p className="font-medium text-ink">
+                {weekly
+                  ? `Week of ${short.format(asDate(hovered.date))}`
+                  : long.format(asDate(hovered.date))}
+              </p>
               {SERIES.map((s) => (
                 <p key={s.key} className="mt-1 flex items-center justify-between text-muted">
                   <span className="flex items-center gap-1.5">
