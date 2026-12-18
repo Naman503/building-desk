@@ -392,7 +392,12 @@ type ActivityRow = {
   internal: boolean;
 };
 
-const SETTINGS_ACTIONS = ['ai_settings_changed'];
+const SETTINGS_ACTIONS = [
+  'ai_settings_changed',
+  'ai_key_saved',
+  'ai_key_removed',
+  'ai_model_downloaded',
+];
 
 /** Request changes and account or settings changes, newest first, in one list. */
 export async function listActivity(
@@ -466,6 +471,12 @@ function activityDetail(r: ActivityRow): string | null {
       return text(d.to);
     case 'ai_settings_changed':
       return d.provider ? `${d.provider} · ${d.model ?? ''}` : 'off';
+    case 'ai_key_saved':
+      return d.provider ? `${d.provider} · key ending ${d.hint ?? ''}` : null;
+    case 'ai_key_removed':
+      return text(d.provider);
+    case 'ai_model_downloaded':
+      return text(d.model);
     case 'tenant_invited':
       return text(d.unit);
     case 'staff_invited':

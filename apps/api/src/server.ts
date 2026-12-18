@@ -1,5 +1,7 @@
 import { serve } from '@hono/node-server';
-import { connectorFromEnv } from './ai/providers';
+import { AiKeyStore } from './ai/keys';
+import { OllamaClient } from './ai/ollama';
+import { createConnector } from './ai/providers';
 import { createApp } from './app';
 import { createDb } from './db/client';
 import { loadEnv } from './env';
@@ -27,6 +29,13 @@ const stopWorker =
   env.PHOTO_WORKER === 'inline'
     ? await startPhotoWorker({ db, store: photos, logger, databaseUrl: env.DATABASE_URL })
     : null;
+const aiKeys = new AiKeyStore(env.AI_KEYS_SECRET, logger);
+await aiKeys.load(db);
+// Other API instances may save keys too: pick their changes up every half minute.
+const keyRefresh = setInterval(() => {
+  aiKeys.load(db).catch((err) => logger.warn({ err }, 'Could not reload saved AI keys'));
+}, 30_000);
+keyRefresh.unref();
 const app = createApp({
   db,
   env,
@@ -34,7 +43,9 @@ const app = createApp({
   realtime,
   photos,
   limits: new PostgresLimitStore(db),
-  ai: connectorFromEnv(env),
+  ai: createConnector(env, aiKeys),
+  aiKeys,
+  ollama: OllamaClient.fromBaseUrl(env.LOCAL_AI_BASE_URL, logger),
 });
 
 const server = serve({ fetch: app.fetch, port: env.PORT }, (info) => {

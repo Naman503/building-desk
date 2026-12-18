@@ -5,6 +5,7 @@ import OpenAI from 'openai';
 import { zodResponseFormat } from 'openai/helpers/zod';
 import type { z } from 'zod';
 import type { Env } from '../env';
+import type { AiKeyStore } from './keys';
 
 /** One structured question for a model: instructions, the text, and the answer's shape. */
 export type AiTask<T> = {
@@ -82,14 +83,22 @@ const INFO: Record<
 };
 
 /** Which providers this server can use, for the admin page. Never includes the keys. */
-export function providerStatuses(env: Env): AiProviderStatus[] {
-  return (Object.keys(INFO) as AiProvider[]).map((provider) => ({
-    provider,
-    configured: Boolean(env[INFO[provider].envVar]),
-    envVar: INFO[provider].envVar,
-    defaultModel: INFO[provider].defaultModel,
-    suggestedModels: INFO[provider].suggestedModels,
-  }));
+export function providerStatuses(env: Env, keys: AiKeyStore): AiProviderStatus[] {
+  return (Object.keys(INFO) as AiProvider[]).map((provider) => {
+    const fromEnv = Boolean(env[INFO[provider].envVar]);
+    const saved = provider === 'local' ? null : keys.info(provider);
+    const usableSaved = Boolean(saved && !saved.unreadable);
+    return {
+      provider,
+      configured: fromEnv || usableSaved,
+      envVar: INFO[provider].envVar,
+      keySource: fromEnv ? 'env' : saved ? 'saved' : null,
+      keyHint: !fromEnv && saved ? saved.last4 : null,
+      keyUnreadable: !fromEnv && Boolean(saved?.unreadable),
+      defaultModel: INFO[provider].defaultModel,
+      suggestedModels: INFO[provider].suggestedModels,
+    };
+  });
 }
 
 function claude(apiKey: string, model: string): AiModel {
@@ -150,22 +159,27 @@ function openAiCompatible(
   };
 }
 
-export function connectorFromEnv(env: Env): AiConnector {
+/** Opens providers with the environment's key, or else the key an admin saved. */
+export function createConnector(env: Env, keys: AiKeyStore): AiConnector {
   return (provider, model) => {
     switch (provider) {
-      case 'anthropic':
-        return env.ANTHROPIC_API_KEY ? claude(env.ANTHROPIC_API_KEY, model) : null;
-      case 'openai':
-        return env.OPENAI_API_KEY
-          ? openAiCompatible(provider, model, { apiKey: env.OPENAI_API_KEY })
-          : null;
-      case 'gemini':
-        return env.GEMINI_API_KEY
+      case 'anthropic': {
+        const apiKey = env.ANTHROPIC_API_KEY ?? keys.get('anthropic');
+        return apiKey ? claude(apiKey, model) : null;
+      }
+      case 'openai': {
+        const apiKey = env.OPENAI_API_KEY ?? keys.get('openai');
+        return apiKey ? openAiCompatible(provider, model, { apiKey }) : null;
+      }
+      case 'gemini': {
+        const apiKey = env.GEMINI_API_KEY ?? keys.get('gemini');
+        return apiKey
           ? openAiCompatible(provider, model, {
-              apiKey: env.GEMINI_API_KEY,
+              apiKey,
               baseURL: 'https://generativelanguage.googleapis.com/v1beta/openai/',
             })
           : null;
+      }
       case 'local':
         return env.LOCAL_AI_BASE_URL
           ? openAiCompatible(provider, model, {

@@ -8,6 +8,7 @@ import {
   CATEGORY_LABELS,
   type DuplicateHint,
   formatRef,
+  type KeyedProvider,
   type REQUEST_STATUSES,
   type ROLES,
   ruleTriage,
@@ -25,7 +26,7 @@ import type { AuthUser, Deps } from '../types';
 import { audit } from './audit';
 import { getRequestDetail, loadVisible } from './requests';
 
-type AiDeps = Pick<Deps, 'db' | 'env' | 'ai' | 'logger'>;
+type AiDeps = Pick<Deps, 'db' | 'env' | 'ai' | 'logger' | 'aiKeys'>;
 
 /**
  * Every prompt says the same about the text it is given: it comes from people using the app,
@@ -51,7 +52,7 @@ async function loadSettings(db: Db) {
   return row ?? { id: 1, ...DEFAULTS };
 }
 
-export async function getAiSettings({ db, env }: AiDeps): Promise<AiSettings> {
+export async function getAiSettings({ db, env, aiKeys }: AiDeps): Promise<AiSettings> {
   const s = await loadSettings(db);
   const [who] = s.updatedBy
     ? await db.select({ name: users.name }).from(users).where(eq(users.id, s.updatedBy))
@@ -70,7 +71,9 @@ export async function getAiSettings({ db, env }: AiDeps): Promise<AiSettings> {
     provider: s.provider,
     model: s.model,
     features: { triage: s.triage, duplicates: s.duplicates, helpers: s.helpers },
-    providers: providerStatuses(env),
+    providers: providerStatuses(env, aiKeys),
+    keyStorage: aiKeys.enabled,
+    keyStorageWeak: aiKeys.weak,
     usage,
     updatedAt: s.updatedAt?.toISOString() ?? null,
     updatedBy: who?.name ?? null,
@@ -82,7 +85,7 @@ export async function saveAiSettings(deps: AiDeps, admin: AuthUser, body: AiSett
     throw new HttpError(
       409,
       'ai_provider_not_configured',
-      'The server has no key for this provider. Set it in the environment first.',
+      'The server has no key for this provider. Add one under API keys first.',
     );
   }
   const values = {
@@ -102,6 +105,87 @@ export async function saveAiSettings(deps: AiDeps, admin: AuthUser, body: AiSett
     });
   });
   return getAiSettings(deps);
+}
+
+// Keys and local models -----------------------------------------------------------------
+
+const ENV_VAR: Record<KeyedProvider, 'ANTHROPIC_API_KEY' | 'OPENAI_API_KEY' | 'GEMINI_API_KEY'> = {
+  anthropic: 'ANTHROPIC_API_KEY',
+  openai: 'OPENAI_API_KEY',
+  gemini: 'GEMINI_API_KEY',
+};
+
+function canSaveKey({ env, aiKeys }: AiDeps, provider: KeyedProvider) {
+  if (env[ENV_VAR[provider]]) {
+    throw new HttpError(
+      409,
+      'key_set_by_environment',
+      `This server sets ${ENV_VAR[provider]}, which always wins. Change it there.`,
+    );
+  }
+  if (!aiKeys.enabled) {
+    throw new HttpError(
+      409,
+      'key_storage_off',
+      'Saving keys needs AI_KEYS_SECRET on the server, to encrypt them.',
+    );
+  }
+}
+
+/** Saves a provider key, encrypted. The response never contains it. */
+export async function saveAiKey(
+  deps: AiDeps,
+  admin: AuthUser,
+  provider: KeyedProvider,
+  apiKey: string,
+) {
+  canSaveKey(deps, provider);
+  await deps.db.transaction(async (tx) => {
+    await audit(tx, admin.id, 'ai_key_saved', { data: { provider, hint: apiKey.slice(-4) } });
+    await deps.aiKeys.save(tx, provider, apiKey, admin.id);
+  });
+  deps.aiKeys.remember(provider, apiKey);
+  return getAiSettings(deps);
+}
+
+export async function removeAiKey(deps: AiDeps, admin: AuthUser, provider: KeyedProvider) {
+  const settings = await loadSettings(deps.db);
+  if (settings.provider === provider) {
+    throw new HttpError(
+      409,
+      'key_in_use',
+      'AI is using this provider. Switch AI off or choose another provider first.',
+    );
+  }
+  await deps.db.transaction(async (tx) => {
+    if (!(await deps.aiKeys.remove(tx, provider))) throw notFoundKey();
+    await audit(tx, admin.id, 'ai_key_removed', { data: { provider } });
+  });
+  deps.aiKeys.forget(provider);
+  return getAiSettings(deps);
+}
+
+const notFoundKey = () => new HttpError(404, 'not_found', 'No saved key for this provider');
+
+export async function startModelDownload(
+  deps: Pick<Deps, 'db' | 'ollama'>,
+  admin: AuthUser,
+  model: string,
+) {
+  const overview = await deps.ollama.overview();
+  if (overview.state !== 'running') {
+    throw new HttpError(409, 'local_ai_unreachable', 'Ollama is not running on this computer.');
+  }
+  if (deps.ollama.downloading) {
+    throw new HttpError(
+      409,
+      'download_running',
+      'Another model is downloading. Wait for it to finish.',
+    );
+  }
+  await audit(deps.db, admin.id, 'ai_model_downloaded', { data: { model } });
+  deps.ollama.startPull(model);
+  return deps.ollama.overview();
 }
 
 /** Which features are working now: switched on, with a provider the server can reach. */

@@ -38,6 +38,7 @@ const TABLES = [
   'duplicate_hints',
   'ai_calls',
   'ai_settings',
+  'ai_provider_keys',
   'request_events',
   'attachments',
   'maintenance_requests',

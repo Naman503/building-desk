@@ -1,9 +1,13 @@
 import {
   aiFeaturesSchema,
+  aiKeyBodySchema,
   aiSettingsBodySchema,
   aiSettingsSchema,
   aiTestResultSchema,
   duplicateCheckSchema,
+  KEYED_PROVIDERS,
+  localAiSchema,
+  pullBodySchema,
   replyDraftSchema,
   requestSummaryTextSchema,
   triageBodySchema,
@@ -17,12 +21,15 @@ import {
   draftReply,
   duplicateHint,
   getAiSettings,
+  removeAiKey,
+  saveAiKey,
   saveAiSettings,
+  startModelDownload,
   summarizeRequest,
   testProvider,
   triage,
 } from '../domain/ai';
-import { problemResponses } from '../lib/problem';
+import { HttpError, problemResponses } from '../lib/problem';
 import { RateLimiter, rateLimit } from '../lib/rate-limit';
 import type { AppEnv } from '../types';
 
@@ -154,7 +161,7 @@ export function aiRoutes() {
       path: '/admin/ai',
       summary: 'Change the AI provider, model and features (admins)',
       description:
-        'API keys are not set here: the server reads them from environment variables. A provider without its key is refused with 409.',
+        'API keys are set with PUT /admin/ai/keys/{provider} or in the environment. A provider without a key is refused with 409.',
       ...adminOnly,
       middleware: [requireAuth, requireRole('admin')],
       request: {
@@ -185,6 +192,116 @@ export function aiRoutes() {
       },
     }),
     async (c) => c.json(await testProvider(c.get('deps'), c.req.valid('json')), 200),
+  );
+
+  const providerParam = z.object({ provider: z.enum(KEYED_PROVIDERS) });
+  const limitKeys = perUser('ai-keys', 20, 10 * 60_000);
+  const limitPulls = perUser('ai-pulls', 10, 60 * 60_000);
+
+  app.openapi(
+    createRoute({
+      method: 'put',
+      path: '/admin/ai/keys/{provider}',
+      summary: 'Save an API key for a provider, encrypted (admins)',
+      description:
+        'The key is encrypted with AES-256-GCM under AI_KEYS_SECRET before it is stored, and is never returned: responses show only its last four characters. A key set in the environment wins and cannot be replaced here (409).',
+      ...adminOnly,
+      middleware: [requireAuth, requireRole('admin'), limitKeys] as const,
+      request: {
+        params: providerParam,
+        body: { required: true, content: { 'application/json': { schema: aiKeyBodySchema } } },
+      },
+      responses: {
+        200: json(aiSettingsSchema, 'Settings with the new key hint'),
+        ...problemResponses(400, 401, 403, 409, 429),
+      },
+    }),
+    async (c) => {
+      c.header('Cache-Control', 'no-store');
+      return c.json(
+        await saveAiKey(
+          c.get('deps'),
+          c.get('user'),
+          c.req.valid('param').provider,
+          c.req.valid('json').apiKey,
+        ),
+        200,
+      );
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: 'delete',
+      path: '/admin/ai/keys/{provider}',
+      summary: 'Remove a saved API key (admins)',
+      ...adminOnly,
+      middleware: [requireAuth, requireRole('admin'), limitKeys] as const,
+      request: { params: providerParam },
+      responses: {
+        200: json(aiSettingsSchema, 'Settings without the key'),
+        ...problemResponses(401, 403, 404, 409, 429),
+      },
+    }),
+    async (c) =>
+      c.json(await removeAiKey(c.get('deps'), c.get('user'), c.req.valid('param').provider), 200),
+  );
+
+  app.openapi(
+    createRoute({
+      method: 'get',
+      path: '/admin/ai/local',
+      summary: 'Local model server (Ollama): status, downloaded models and suggestions (admins)',
+      description:
+        'The server is reached only at LOCAL_AI_BASE_URL from the environment. Memory needs are estimates from the download size.',
+      ...adminOnly,
+      middleware: [requireAuth, requireRole('admin')],
+      responses: { 200: json(localAiSchema, 'Local models'), ...problemResponses(401, 403) },
+    }),
+    async (c) => {
+      c.header('Cache-Control', 'no-store');
+      return c.json(await c.get('deps').ollama.overview(), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: 'post',
+      path: '/admin/ai/local/pull',
+      summary: 'Download a model into the local server (admins)',
+      description: 'One download at a time. Follow its progress with GET /admin/ai/local.',
+      ...adminOnly,
+      middleware: [requireAuth, requireRole('admin'), limitPulls] as const,
+      request: {
+        body: { required: true, content: { 'application/json': { schema: pullBodySchema } } },
+      },
+      responses: {
+        202: json(localAiSchema, 'Download started'),
+        ...problemResponses(400, 401, 403, 409, 429),
+      },
+    }),
+    async (c) =>
+      c.json(
+        await startModelDownload(c.get('deps'), c.get('user'), c.req.valid('json').model),
+        202,
+      ),
+  );
+
+  app.openapi(
+    createRoute({
+      method: 'delete',
+      path: '/admin/ai/local/pull',
+      summary: 'Stop the running model download (admins)',
+      ...adminOnly,
+      middleware: [requireAuth, requireRole('admin')],
+      responses: { 204: { description: 'Stopped' }, ...problemResponses(401, 403, 404) },
+    }),
+    async (c) => {
+      if (!c.get('deps').ollama.cancelPull()) {
+        throw new HttpError(404, 'not_found', 'No download is running');
+      }
+      return c.body(null, 204);
+    },
   );
 
   return app;

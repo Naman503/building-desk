@@ -53,6 +53,8 @@ describe('shared rate limits in Postgres', () => {
       photos,
       limits: new PostgresLimitStore(db),
       ai: ctx.ai.connector,
+      aiKeys: ctx.aiKeys,
+      ollama: ctx.ollama,
     });
     await api(app).post('/v1/auth/login', {
       email: 'someone.unknown@example.com',

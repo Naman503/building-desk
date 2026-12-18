@@ -68,6 +68,8 @@ services:
       # AI providers: all optional. Set any in .env, then pick one in the portal as the admin.
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      # Encrypts keys that the admin saves in the portal. The default is for local demos only.
+      AI_KEYS_SECRET: ${AI_KEYS_SECRET:-local-demo-keys-secret-change-me-0123456789}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       # A model server on your machine, e.g. Ollama: http://host.docker.internal:11434/v1
       LOCAL_AI_BASE_URL: ${LOCAL_AI_BASE_URL:-}

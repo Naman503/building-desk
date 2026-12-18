@@ -1,5 +1,7 @@
 import type { AiProvider } from '@building-desk/shared';
 import { afterAll, beforeAll, beforeEach, inject } from 'vitest';
+import { AiKeyStore } from '../src/ai/keys';
+import { OllamaClient } from '../src/ai/ollama';
 import type { AiConnector, AiTask } from '../src/ai/providers';
 import { createApp } from '../src/app';
 import { createDb } from '../src/db/client';
@@ -72,6 +74,8 @@ export function setupTestApp(
   const realtime = new RealtimeHub(env.DATABASE_URL, logger, hubOptions);
   const photos = new MemoryPhotoStore();
   const ai = new FakeAi();
+  const aiKeys = new AiKeyStore(env.AI_KEYS_SECRET, logger);
+  const ollama = OllamaClient.fromBaseUrl(env.LOCAL_AI_BASE_URL, logger);
   const deps = () => ({
     db,
     env,
@@ -80,9 +84,13 @@ export function setupTestApp(
     photos,
     limits: new MemoryLimitStore(),
     ai: ai.connector,
+    aiKeys,
+    ollama,
   });
   const ctx = {
     ai,
+    aiKeys,
+    ollama,
     env,
     db,
     logger,
@@ -100,6 +108,7 @@ export function setupTestApp(
     photos.objects.clear();
     await resetDatabase(db);
     ctx.seed = await seedDemoData(db, { passwordHash: await passwordHash });
+    await aiKeys.load(db);
   });
   beforeAll(() => realtime.start());
   afterAll(async () => {

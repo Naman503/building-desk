@@ -1,4 +1,6 @@
 import type { Role } from '@building-desk/shared';
+import type { AiKeyStore } from './ai/keys';
+import type { OllamaClient } from './ai/ollama';
 import type { AiConnector } from './ai/providers';
 import type { Db } from './db/client';
 import type { Env } from './env';
@@ -34,6 +36,10 @@ export type Deps = {
   limits: LimitStore;
   /** Opens the admin's chosen AI provider; tests pass a fake. */
   ai: AiConnector;
+  /** Provider keys admins saved, encrypted at rest. */
+  aiKeys: AiKeyStore;
+  /** The local model server (Ollama), when LOCAL_AI_BASE_URL is set. */
+  ollama: OllamaClient;
 };
 
 export type AppEnv = {

@@ -59,6 +59,11 @@ const envSchema = z.object({
   /** An OpenAI-compatible local server, e.g. Ollama at http://localhost:11434/v1. */
   LOCAL_AI_BASE_URL: optional(z.url()),
   LOCAL_AI_API_KEY: optional(z.string()),
+  /**
+   * Encrypts provider keys that admins save in the portal. Without it, keys can only be set
+   * here in the environment. Changing it makes saved keys unreadable (admins re-enter them).
+   */
+  AI_KEYS_SECRET: optional(z.string().min(32, 'AI_KEYS_SECRET must be at least 32 characters')),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
 });
 
@@ -82,6 +87,14 @@ export function loadEnv(source: Record<string, string | undefined> = process.env
     /change-me|replace-with/i.test(env.JWT_SECRET)
   ) {
     throw new Error('JWT_SECRET is still the example value. Set a random secret for production.');
+  }
+  if (
+    env.NODE_ENV === 'production' &&
+    !env.DEMO_MODE &&
+    env.AI_KEYS_SECRET &&
+    /change-me|replace-with/i.test(env.AI_KEYS_SECRET)
+  ) {
+    throw new Error('AI_KEYS_SECRET is still the example value. Set a random secret.');
   }
   if (env.S3_BUCKET && !(env.S3_ACCESS_KEY_ID && env.S3_SECRET_ACCESS_KEY)) {
     throw new Error(

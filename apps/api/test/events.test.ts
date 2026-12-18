@@ -198,6 +198,8 @@ async function appWithHub(options: HubOptions) {
       photos: ctx.photos,
       limits: new MemoryLimitStore(),
       ai: ctx.ai.connector,
+      aiKeys: ctx.aiKeys,
+      ollama: ctx.ollama,
     }),
   };
 }

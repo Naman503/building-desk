@@ -16,6 +16,7 @@ export function createLogger(level: string, pretty = false) {
         '*.passwordHash',
         '*.refreshToken',
         '*.accessToken',
+        '*.apiKey',
         '*.code',
         '*.email',
         '*.phone',

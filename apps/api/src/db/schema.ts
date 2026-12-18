@@ -301,8 +301,8 @@ export const attachments = pgTable(
 );
 
 /**
- * The admin's AI choices: one row, id 1. API keys are never stored here; they come from
- * environment variables, so a database leak exposes no provider credentials.
+ * The admin's AI choices: one row, id 1. API keys are not stored here: they come from
+ * environment variables or, encrypted, from ai_provider_keys.
  */
 export const aiSettings = pgTable(
   'ai_settings',
@@ -319,6 +319,20 @@ export const aiSettings = pgTable(
   },
   (t) => [check('ai_settings_single_row', sql`${t.id} = 1`)],
 );
+
+/**
+ * Provider API keys an admin saved in the portal, encrypted with AES-256-GCM under a key
+ * derived from AI_KEYS_SECRET (an environment variable, never in the database). A database
+ * leak alone exposes no usable key. Only the last four characters are kept in clear, to tell
+ * keys apart.
+ */
+export const aiProviderKeys = pgTable('ai_provider_keys', {
+  provider: aiProviderEnum('provider').primaryKey(),
+  ciphertext: text('ciphertext').notNull(),
+  last4: text('last4').notNull(),
+  updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
 
 /** One row per provider call, for the admin's usage view. Holds no prompt or answer text. */
 export const aiCalls = pgTable(
