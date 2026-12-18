@@ -1,10 +1,11 @@
+import type { Role } from '@building-desk/shared';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import { useShortcuts } from './shortcuts';
 
-function Harness({ isManager = true, onPalette = () => {} }) {
-  useShortcuts({ openPalette: onPalette, openHelp: () => {}, isManager });
+function Harness({ role = 'manager' as Role, onPalette = () => {} }) {
+  useShortcuts({ openPalette: onPalette, openHelp: () => {}, role });
   const location = useLocation();
   return (
     <>
@@ -14,7 +15,7 @@ function Harness({ isManager = true, onPalette = () => {} }) {
   );
 }
 
-function setup(props: { isManager?: boolean; onPalette?: () => void } = {}) {
+function setup(props: { role?: Role; onPalette?: () => void } = {}) {
   render(
     <MemoryRouter initialEntries={['/']}>
       <Routes>
@@ -56,10 +57,20 @@ describe('useShortcuts', () => {
   });
 
   it('does not offer the tenants page to technicians', () => {
-    setup({ isManager: false });
+    setup({ role: 'technician' });
     press('g');
     press('t');
     expect(path()).toBe('/');
+  });
+
+  it('takes an admin to their own pages, not staff ones', () => {
+    setup({ role: 'admin' });
+    press('g');
+    press('p');
+    expect(path()).toBe('/admin/people');
+    press('g');
+    press('b');
+    expect(path()).toBe('/admin/people');
   });
 
   it('opens search with / or Cmd+K', () => {

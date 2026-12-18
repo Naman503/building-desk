@@ -9,7 +9,7 @@ import {
   Monitor,
   Moon,
   Search,
-  Sparkles,
+  Settings,
   Sun,
   Users,
   UsersRound,
@@ -36,8 +36,8 @@ const ROLE_TITLES = {
 const navClass = ({ isActive }: { isActive: boolean }) =>
   `flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors ${
     isActive
-      ? 'bg-white/10 font-medium text-white shadow-[inset_0_0_0_1px_rgb(255_255_255/0.06)]'
-      : 'text-white/65 hover:bg-white/5 hover:text-white'
+      ? 'bg-rail-active font-medium text-rail-active-ink'
+      : 'text-rail-muted hover:bg-rail-hover hover:text-rail-ink'
   }`;
 
 const THEMES: { value: ThemeChoice; label: string; icon: typeof Sun }[] = [
@@ -58,13 +58,13 @@ export function Layout() {
   useShortcuts({
     openPalette: () => setPalette(true),
     openHelp: () => setHelp(true),
-    isManager: user.role === 'manager',
+    role: user.role,
   });
 
   return (
     <div className="min-h-screen md:grid md:grid-cols-[15.5rem_1fr]">
       {/* Phones and small tablets: a top bar with search and a menu. */}
-      <header className="sticky top-0 z-30 flex items-center gap-2 bg-rail px-3 py-2.5 text-white md:hidden">
+      <header className="sticky top-0 z-30 flex items-center gap-2 border-b border-rail-line bg-rail px-3 py-2.5 text-rail-ink md:hidden">
         <LogoMark className="size-7" />
         <span className="flex-1 font-display text-base font-bold tracking-tight">
           Building Desk
@@ -72,27 +72,27 @@ export function Layout() {
         <button
           type="button"
           onClick={() => setPalette(true)}
-          className="rounded-lg p-2 text-white/75 hover:bg-white/10 hover:text-white"
+          className="rounded-lg p-2 text-rail-muted hover:bg-rail-hover hover:text-rail-ink"
           aria-label="Search"
         >
           <Search className="size-5" aria-hidden />
         </button>
         <RadixDialog.Root open={menu} onOpenChange={setMenu}>
           <RadixDialog.Trigger
-            className="rounded-lg p-2 text-white/75 hover:bg-white/10 hover:text-white"
+            className="rounded-lg p-2 text-rail-muted hover:bg-rail-hover hover:text-rail-ink"
             aria-label="Menu"
           >
             <Menu className="size-5" aria-hidden />
           </RadixDialog.Trigger>
           <RadixDialog.Portal>
             <RadixDialog.Overlay className="fixed inset-0 z-40 bg-scrim backdrop-blur-[2px]" />
-            <RadixDialog.Content className="fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col bg-rail px-3 py-4 text-white shadow-lift data-[state=open]:animate-[slide-in_220ms_var(--ease-spring)]">
+            <RadixDialog.Content className="fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col bg-rail px-3 py-4 text-rail-ink shadow-lift data-[state=open]:animate-[slide-in_220ms_var(--ease-spring)]">
               <RadixDialog.Title className="sr-only">Menu</RadixDialog.Title>
               <RadixDialog.Description className="sr-only">
                 Pages, theme and your account
               </RadixDialog.Description>
               <RadixDialog.Close
-                className="absolute right-3 top-3 rounded-lg p-2 text-white/70 hover:bg-white/10"
+                className="absolute right-3 top-3 rounded-lg p-2 text-rail-muted hover:bg-rail-hover"
                 aria-label="Close menu"
               >
                 <X className="size-4" aria-hidden />
@@ -110,10 +110,10 @@ export function Layout() {
         </RadixDialog.Root>
       </header>
 
-      <aside className="relative hidden overflow-hidden bg-rail px-3 py-5 text-white md:sticky md:top-0 md:flex md:h-screen md:flex-col md:border-r md:border-white/5">
+      <aside className="relative hidden overflow-hidden bg-rail px-3 py-5 text-rail-ink md:sticky md:top-0 md:flex md:h-screen md:flex-col md:border-r md:border-rail-line">
         <div
           aria-hidden
-          className="pointer-events-none absolute -left-24 -top-24 size-72 rounded-full bg-brand/25 blur-3xl"
+          className="pointer-events-none absolute -left-24 -top-24 size-72 rounded-full bg-brand/10 blur-3xl dark:bg-brand/25"
         />
         <SidebarContent
           live={live}
@@ -159,7 +159,7 @@ function SidebarContent({
       <button
         type="button"
         onClick={onSearch}
-        className="relative mt-6 flex h-9 items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-3 text-sm text-white/60 hover:border-white/20 hover:text-white"
+        className="relative mt-6 flex h-9 items-center gap-2 rounded-lg border border-rail-line bg-panel px-3 text-sm text-rail-muted hover:border-faint hover:text-rail-ink dark:bg-rail-hover"
       >
         <Search className="size-4" aria-hidden />
         <span className="flex-1 text-left">Search</span>
@@ -188,9 +188,9 @@ function SidebarContent({
               <Activity className="size-4" aria-hidden />
               Activity
             </NavLink>
-            <NavLink to="/settings/ai" className={navClass} onClick={onNavigate}>
-              <Sparkles className="size-4" aria-hidden />
-              AI settings
+            <NavLink to="/settings" className={navClass} onClick={onNavigate}>
+              <Settings className="size-4" aria-hidden />
+              Settings
             </NavLink>
           </>
         ) : (
@@ -220,7 +220,7 @@ function SidebarContent({
       <div className="relative mt-auto space-y-4">
         <div className="flex items-center justify-between px-2">
           <p
-            className="flex items-center gap-2 text-xs text-white/60"
+            className="flex items-center gap-2 text-xs text-rail-muted"
             role="status"
             title={
               live === 'live'
@@ -242,21 +242,23 @@ function SidebarContent({
             <button
               type="button"
               onClick={onHelp}
-              className="flex items-center gap-1.5 rounded-md px-1.5 py-0.5 text-xs text-white/50 hover:bg-white/10 hover:text-white"
+              className="flex items-center gap-1.5 rounded-md px-1.5 py-0.5 text-xs text-rail-muted hover:bg-rail-hover hover:text-rail-ink"
             >
               Shortcuts <Kbd>?</Kbd>
             </button>
           )}
         </div>
 
-        <fieldset className="flex rounded-lg bg-white/5 p-0.5">
+        <fieldset className="flex rounded-lg bg-rail-hover p-0.5">
           <legend className="sr-only">Theme</legend>
           {THEMES.map((t) => (
             <label
               key={t.value}
               title={t.label}
               className={`flex h-7 flex-1 cursor-pointer items-center justify-center rounded-md transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-brand ${
-                choice === t.value ? 'bg-white/15 text-white' : 'text-white/50 hover:text-white'
+                choice === t.value
+                  ? 'bg-panel text-rail-ink shadow-card dark:bg-rail-active'
+                  : 'text-rail-muted hover:text-rail-ink'
               }`}
             >
               <input
@@ -273,18 +275,18 @@ function SidebarContent({
           ))}
         </fieldset>
 
-        <div className="flex items-center gap-3 border-t border-white/10 px-2 pt-4">
-          <span className="grid size-8 shrink-0 place-items-center rounded-full bg-brand/30 text-xs font-semibold">
+        <div className="flex items-center gap-3 border-t border-rail-line px-2 pt-4">
+          <span className="grid size-8 shrink-0 place-items-center rounded-full bg-brand-soft text-xs font-semibold text-brand-text">
             {initials(user.name)}
           </span>
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-medium">{user.name}</p>
-            <p className="text-xs text-white/55">{ROLE_TITLES[user.role]}</p>
+            <p className="text-xs text-rail-muted">{ROLE_TITLES[user.role]}</p>
           </div>
           <button
             type="button"
             onClick={logout}
-            className="rounded-lg p-2 text-white/60 hover:bg-white/10 hover:text-white"
+            className="rounded-lg p-2 text-rail-muted hover:bg-rail-hover hover:text-rail-ink"
             aria-label="Sign out"
             title="Sign out"
           >

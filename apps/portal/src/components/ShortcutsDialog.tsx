@@ -1,4 +1,5 @@
-import { SHORTCUTS } from '../lib/shortcuts';
+import { useUser } from '../lib/auth';
+import { shortcutsFor } from '../lib/shortcuts';
 import { Dialog } from './Dialog';
 import { Kbd } from './ui';
 
@@ -9,6 +10,7 @@ export function ShortcutsDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
+  const user = useUser();
   return (
     <Dialog
       open={open}
@@ -17,7 +19,7 @@ export function ShortcutsDialog({
       description="Single keys work when you are not typing in a field."
     >
       <dl className="divide-y divide-line text-sm">
-        {SHORTCUTS.map((s) => (
+        {shortcutsFor(user.role).map((s) => (
           <div key={s.keys.join('+') + s.label} className="flex items-center justify-between py-2">
             <dt>{s.label}</dt>
             <dd className="flex gap-1">

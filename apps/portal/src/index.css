@@ -44,8 +44,14 @@
   --color-scrim: rgba(11, 14, 20, 0.5);
   /* Chart series 2 (series 1 is brand); checked for colour-blind separation. */
   --color-series-2: #0e9488;
-  /* The sidebar stays dark in both themes. */
-  --color-rail: #0e121b;
+  /* The sidebar follows the theme: a quiet light panel by day, near-black at night. */
+  --color-rail: #fbfaf8;
+  --color-rail-ink: #121722;
+  --color-rail-muted: #5a6170;
+  --color-rail-line: #e4e0d8;
+  --color-rail-hover: rgb(18 23 34 / 0.05);
+  --color-rail-active: #e7ecff;
+  --color-rail-active-ink: #1a3fd9;
 
   --shadow-card: 0 1px 0 rgb(18 23 34 / 0.04), 0 8px 24px -12px rgb(18 23 34 / 0.18);
   --shadow-lift: 0 18px 36px -14px rgb(18 23 34 / 0.35);
@@ -126,6 +132,12 @@
   --color-alarm-text: #ff8f91;
   --color-scrim: rgba(0, 0, 0, 0.6);
   --color-rail: #080a0f;
+  --color-rail-ink: #eef1f7;
+  --color-rail-muted: #9aa2b3;
+  --color-rail-line: rgb(255 255 255 / 0.08);
+  --color-rail-hover: rgb(255 255 255 / 0.06);
+  --color-rail-active: rgb(255 255 255 / 0.1);
+  --color-rail-active-ink: #ffffff;
   --color-series-2: #1fae9f;
 
   --shadow-card: 0 0 0 1px var(--color-line);
