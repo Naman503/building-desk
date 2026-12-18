@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { CATEGORIES, ROLES } from './enums';
+import { createInviteBodySchema, timeZoneSchema } from './schemas';
 
 // Overview -----------------------------------------------------------------------------------
 
@@ -8,6 +9,8 @@ const hours = z.number().nullable();
 export const adminOverviewQuerySchema = z.object({
   /** One building, or every building when left out. */
   buildingId: z.uuid().optional(),
+  /** Weeks and "last 30 days" follow this time zone. */
+  tz: timeZoneSchema.optional(),
 });
 
 export const adminOverviewSchema = z
@@ -92,6 +95,8 @@ export const personSchema = z
     email: z.string(),
     phone: z.string().nullable(),
     role: z.enum(ROLES),
+    /** Ids of the buildings named in `buildings`, for editing where staff work. */
+    buildingIds: z.array(z.uuid()),
     status: z.enum(ACCOUNT_STATUSES),
     /** Building names: a tenant's home, or the buildings a staff member works in. */
     buildings: z.array(z.string()),
@@ -139,6 +144,8 @@ export const AUDIT_ACTIONS = [
   'tenant_invited',
   'invite_revoked',
   'tenancy_ended',
+  'staff_invited',
+  'staff_buildings_changed',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
@@ -179,3 +186,59 @@ export const activityPageSchema = z
   .object({ items: z.array(consoleActivityItemSchema), nextBefore: z.string().nullable() })
   .meta({ id: 'ActivityPage' });
 export type ActivityPage = z.infer<typeof activityPageSchema>;
+
+// Adding people ------------------------------------------------------------------------------
+
+const personFields = createInviteBodySchema.omit({ unitId: true });
+
+/**
+ * Who the admin invites decides where they go: a tenant to one empty unit, a technician or
+ * manager to one or more buildings, an admin to the whole organisation.
+ */
+export const adminInviteBodySchema = z.discriminatedUnion('role', [
+  personFields.extend({ role: z.literal('tenant'), unitId: z.uuid() }),
+  personFields.extend({
+    role: z.enum(['technician', 'manager']),
+    buildingIds: z.array(z.uuid()).min(1, 'Choose at least one building').max(50),
+  }),
+  personFields.extend({ role: z.literal('admin') }),
+]);
+export type AdminInviteBody = z.infer<typeof adminInviteBodySchema>;
+
+export const adminInviteSchema = z
+  .object({
+    id: z.uuid(),
+    name: z.string(),
+    email: z.string(),
+    role: z.enum(ROLES),
+    /** "Maple Court, unit 2A", the staff member's buildings, or "Whole organisation". */
+    place: z.string(),
+    status: z.enum(['pending', 'used', 'expired', 'revoked']),
+    expiresAt: z.iso.datetime(),
+    createdAt: z.iso.datetime(),
+    invitedBy: z.string().nullable(),
+  })
+  .meta({ id: 'AdminInvite' });
+export type AdminInvite = z.infer<typeof adminInviteSchema>;
+
+export const createdAdminInviteSchema = adminInviteSchema
+  .extend({
+    /** Shown once. Only a hash is stored. */
+    code: z.string(),
+  })
+  .meta({ id: 'CreatedAdminInvite' });
+export type CreatedAdminInvite = z.infer<typeof createdAdminInviteSchema>;
+
+export const staffBuildingsBodySchema = z.object({
+  buildingIds: z.array(z.uuid()).min(1, 'Choose at least one building').max(50),
+});
+
+// Preferences --------------------------------------------------------------------------------
+
+export const adminPreferencesSchema = z
+  .object({
+    /** The building the console opens on. Null means every building. */
+    defaultBuildingId: z.uuid().nullable(),
+  })
+  .meta({ id: 'AdminPreferences' });
+export type AdminPreferences = z.infer<typeof adminPreferencesSchema>;
