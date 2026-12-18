@@ -1,5 +1,6 @@
 import { AlertTriangle, Inbox, Loader2, type LucideIcon } from 'lucide-react';
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import { durationParts } from '../lib/format';
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: 'primary' | 'secondary' | 'quiet' | 'danger';
@@ -117,3 +118,15 @@ export function Kbd({ children }: { children: ReactNode }) {
 
 export const inputClass =
   'h-9 w-full rounded-lg border border-line bg-panel px-3 text-sm text-ink placeholder:text-faint transition-shadow focus:border-brand focus:outline-none focus:ring-4 focus:ring-brand/15';
+
+/** A duration with a large number and a smaller unit beside it, or a dash when unknown. */
+export function Duration({ hours }: { hours: number | null }) {
+  if (hours === null) return <>–</>;
+  const { value, unit } = durationParts(hours);
+  return (
+    <span className="whitespace-nowrap">
+      {value}
+      <span className="ml-1 text-[0.55em] font-semibold tracking-normal text-muted">{unit}</span>
+    </span>
+  );
+}

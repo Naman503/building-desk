@@ -1,6 +1,6 @@
 import { AlarmClock, Hourglass, Siren, Wrench } from 'lucide-react';
-import { formatHours } from '../lib/format';
 import { useStats } from '../lib/queries';
+import { Duration } from './ui';
 
 /** The four numbers a manager checks first; for a technician, their own queue. */
 export function Kpis({ isManager }: { isManager: boolean }) {
@@ -33,7 +33,7 @@ export function Kpis({ isManager }: { isManager: boolean }) {
     },
     {
       label: 'Median time to fix',
-      value: s?.medianResolutionHours == null ? '–' : formatHours(s.medianResolutionHours),
+      value: <Duration hours={s?.medianResolutionHours ?? null} />,
       icon: AlarmClock,
       tone: 'text-ok-text bg-ok-soft',
     },
