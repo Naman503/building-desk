@@ -2,8 +2,15 @@ import { CATEGORY_LABELS, categoryTone, type RequestSummary } from '@building-de
 import { useRouter } from 'expo-router';
 import { Plus, Search, TriangleAlert } from 'lucide-react-native';
 import { useState } from 'react';
-import { FlatList, RefreshControl, View } from 'react-native';
-import Animated, { FadeInDown, LinearTransition } from 'react-native-reanimated';
+import { RefreshControl, View } from 'react-native';
+import Animated, {
+  FadeInDown,
+  interpolate,
+  LinearTransition,
+  useAnimatedScrollHandler,
+  useAnimatedStyle,
+  useSharedValue,
+} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ConfirmFixCard } from '../../components/ConfirmFixCard';
 import { DataSaverNotice } from '../../components/DataSaver';
@@ -11,6 +18,7 @@ import { DrawnAvatar, Spot } from '../../components/Drawings';
 import { HeroCard } from '../../components/HeroCard';
 import { categoryIcon } from '../../components/icons';
 import { QuickReport } from '../../components/QuickReport';
+import { RefreshNote, usePullRefresh } from '../../components/Refresh';
 import {
   Button,
   Card,
@@ -173,11 +181,23 @@ export default function MyRequestsScreen() {
   const { hero, rest } = homeSections(query.data?.pages.flatMap((p) => p.items) ?? [], toConfirm);
   const buildingCard = buildingCardId(hero, toConfirm);
   const firstName = user.name.split(' ')[0] ?? user.name;
+  const pull = usePullRefresh(query.refetch, awaiting.refetch);
+  // Behind the clock and the camera: clear at rest (and while pulling), so it never hides the
+  // refresh spinner, then paper-coloured once content scrolls under it.
+  const scrollY = useSharedValue(0);
+  const onScroll = useAnimatedScrollHandler((e) => {
+    scrollY.value = e.contentOffset.y;
+  });
+  const topShade = useAnimatedStyle(() => ({
+    opacity: interpolate(scrollY.value, [0, 24], [0, 1], 'clamp'),
+  }));
 
   return (
     <View style={{ flex: 1, backgroundColor: theme.c.paper }}>
-      <FlatList
+      <Animated.FlatList
         data={rest}
+        onScroll={onScroll}
+        scrollEventThrottle={16}
         keyExtractor={(r) => r.id}
         // The header is drawn by this screen, so the list pads for the notch itself.
         contentInsetAdjustmentBehavior="never"
@@ -191,8 +211,8 @@ export default function MyRequestsScreen() {
         }}
         refreshControl={
           <RefreshControl
-            refreshing={query.isRefetching}
-            onRefresh={() => void Promise.all([query.refetch(), awaiting.refetch()])}
+            refreshing={pull.refreshing}
+            onRefresh={pull.onRefresh}
             tintColor={theme.c.brand}
           />
         }
@@ -295,6 +315,21 @@ export default function MyRequestsScreen() {
           query.isFetchingNextPage ? <Loading label="Loading more" /> : undefined
         }
       />
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          {
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            right: 0,
+            height: insets.top + 4,
+            backgroundColor: theme.c.paper,
+          },
+          topShade,
+        ]}
+      />
+      <RefreshNote outcome={pull.outcome} top={insets.top + 6} />
       <View style={{ position: 'absolute', left: 18, right: 18, bottom: insets.bottom + 12 }}>
         <Button title="Report a problem" icon={Plus} onPress={() => router.push('/new')} />
       </View>
