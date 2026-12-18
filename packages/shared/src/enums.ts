@@ -1,6 +1,12 @@
 /** `admin` runs system settings (AI providers); it sees no buildings and no requests. */
 export const ROLES = ['tenant', 'technician', 'manager', 'admin'] as const;
 export type Role = (typeof ROLES)[number];
+export const ROLE_LABELS: Record<Role, string> = {
+  tenant: 'Tenant',
+  technician: 'Technician',
+  manager: 'Manager',
+  admin: 'Admin',
+};
 export const STAFF_ROLES = ['technician', 'manager'] as const satisfies readonly Role[];
 
 export const REQUEST_STATUSES = [

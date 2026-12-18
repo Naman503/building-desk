@@ -92,6 +92,8 @@ export const listRequestsQuerySchema = z.object({
     .optional()
     .describe('An urgency, or "urgent" for high and emergency together'),
   category: z.enum(CATEGORIES).optional(),
+  /** One building; still limited to what the caller may see. */
+  buildingId: z.uuid().optional(),
   assigneeId: z.union([z.uuid(), z.literal('unassigned')]).optional(),
   q: z.string().trim().max(100).optional(),
   cursor: z.string().max(200).optional(),
