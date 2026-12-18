@@ -34,6 +34,12 @@ const ActivityPage = lazy(() =>
 const SettingsPage = lazy(() =>
   import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })),
 );
+const AiKeysPage = lazy(() =>
+  import('./pages/AiKeysPage').then((m) => ({ default: m.AiKeysPage })),
+);
+const LocalModelsPage = lazy(() =>
+  import('./pages/LocalModelsPage').then((m) => ({ default: m.LocalModelsPage })),
+);
 const TenantsPage = lazy(() =>
   import('./pages/TenantsPage').then((m) => ({ default: m.TenantsPage })),
 );
@@ -93,6 +99,8 @@ export function App() {
               <Route path="/admin/activity" element={<ActivityPage />} />
               <Route path="/settings" element={<SettingsPage />} />
               <Route path={AI_SETTINGS_PATH} element={<AiSettingsPage />} />
+              <Route path="/settings/keys" element={<AiKeysPage />} />
+              <Route path="/settings/models" element={<LocalModelsPage />} />
             </Route>
           </Route>
         </Route>

@@ -12,7 +12,9 @@ import type {
   CreatedAdminInvite,
   Dashboard,
   DuplicateCheck,
+  KeyedProvider,
   ListRequestsQuery,
+  LocalAi,
   PeoplePage,
   Person,
   RequestDetail,
@@ -58,6 +60,7 @@ export const keys = {
   units: ['units'] as const,
   aiFeatures: ['ai', 'features'] as const,
   aiSettings: ['ai', 'settings'] as const,
+  localAi: ['ai', 'local'] as const,
   duplicate: (id: string) => ['ai', 'duplicate', id] as const,
   // Not under stats: the admin hears every event in every building, and refetching these
   // heavier queries on each one would be wasteful. They refresh on focus and after a minute.
@@ -311,6 +314,69 @@ export const useTestAi = () =>
     onError: (err) =>
       toast.error(err instanceof ApiError ? err.message : 'Could not run the test. Try again.'),
   });
+
+const AI_KEY_PROVIDER_NAMES: Record<KeyedProvider, string> = {
+  anthropic: 'Anthropic',
+  openai: 'OpenAI',
+  gemini: 'Gemini',
+};
+
+export function useSaveAiKey() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ provider, apiKey }: { provider: KeyedProvider; apiKey: string }) =>
+      api<AiSettings>(`/admin/ai/keys/${provider}`, { method: 'PUT', body: { apiKey } }),
+    // The key is in this mutation's variables: drop it from the cache as soon as it is done.
+    gcTime: 0,
+    onSuccess: (saved, { provider }) => {
+      qc.setQueryData(keys.aiSettings, saved);
+      qc.invalidateQueries({ queryKey: keys.aiFeatures });
+      toast.success(`${AI_KEY_PROVIDER_NAMES[provider]} key saved`);
+    },
+  });
+}
+
+export function useRemoveAiKey() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (provider: KeyedProvider) =>
+      api<AiSettings>(`/admin/ai/keys/${provider}`, { method: 'DELETE' }),
+    onSuccess: (saved, provider) => {
+      qc.setQueryData(keys.aiSettings, saved);
+      toast.success(`${AI_KEY_PROVIDER_NAMES[provider]} key removed`);
+    },
+    onError: (err) =>
+      toast.error(err instanceof ApiError ? err.message : 'Could not remove the key. Try again.'),
+  });
+}
+
+/** The local model server. Checks every second while a model downloads. */
+export const useLocalAi = (enabled = true) =>
+  useQuery({
+    queryKey: keys.localAi,
+    queryFn: () => api<LocalAi>('/admin/ai/local'),
+    enabled,
+    refetchInterval: (q) => (q.state.data?.pull?.state === 'downloading' ? 1000 : false),
+  });
+
+export function useStartPull() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (model: string) =>
+      api<LocalAi>('/admin/ai/local/pull', { method: 'POST', body: { model } }),
+    onSuccess: (data) => qc.setQueryData(keys.localAi, data),
+    onError: (err) =>
+      toast.error(err instanceof ApiError ? err.message : 'Could not start the download.'),
+  });
+}
+
+export function useCancelPull() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api<void>('/admin/ai/local/pull', { method: 'DELETE' }),
+    onSettled: () => qc.invalidateQueries({ queryKey: keys.localAi }),
+  });
+}
 
 // Admin console --------------------------------------------------------------------------------
 

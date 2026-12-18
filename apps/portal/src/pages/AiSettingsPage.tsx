@@ -17,10 +17,11 @@ import {
   Wand2,
 } from 'lucide-react';
 import { type FormEvent, type ReactNode, useState } from 'react';
+import { Link } from 'react-router';
 import { SettingsHeader } from '../components/SettingsTabs';
 import { Button, Card, EmptyState, ErrorState, inputClass, SkeletonRows } from '../components/ui';
 import { formatDateTime } from '../lib/format';
-import { useAiSettings, useSaveAiSettings, useTestAi } from '../lib/queries';
+import { useAiSettings, useLocalAi, useSaveAiSettings, useTestAi } from '../lib/queries';
 
 const FEATURES: {
   key: AiFeature;
@@ -68,7 +69,7 @@ export function AiSettingsPage() {
   const settings = useAiSettings();
   return (
     <div className="mx-auto max-w-5xl">
-      <SettingsHeader description="Pick who answers, which features use it, and see how it is doing. API keys stay in the server's environment and are never shown here." />
+      <SettingsHeader description="Pick who answers, which features use it, and see how it is doing. Keys are added under API keys; local models under Local models." />
       {settings.isPending ? (
         <Card className="mt-6">
           <SkeletonRows rows={4} label="Loading AI settings" />
@@ -127,6 +128,12 @@ function SettingsForm({ saved }: { saved: AiSettings }) {
   const save = useSaveAiSettings();
   const test = useTestAi();
   const chosen = saved.providers.find((p) => p.provider === form.provider);
+  const local = useLocalAi(form.provider === 'local');
+  const downloaded = local.data?.models.filter((m) => m.usable).map((m) => m.name);
+  const suggestions =
+    chosen?.provider === 'local' && downloaded?.length
+      ? downloaded
+      : (chosen?.suggestedModels ?? []);
 
   const changes = [
     form.provider !== saved.provider && 'provider',
@@ -183,12 +190,28 @@ function SettingsForm({ saved }: { saved: AiSettings }) {
                 detail={
                   p.configured ? (
                     <span className="inline-flex items-center gap-1 text-ok-text">
-                      <CircleCheck className="size-3.5" aria-hidden /> Ready ({p.envVar} is set)
+                      <CircleCheck className="size-3.5" aria-hidden />
+                      {p.provider === 'local'
+                        ? 'Ready: local server set'
+                        : p.keySource === 'saved'
+                          ? `Ready: saved key …${p.keyHint}`
+                          : 'Ready: key from the server'}
                     </span>
                   ) : (
                     <span>
                       <KeyRound className="mr-1 inline size-3.5 align-[-2px]" aria-hidden />
-                      Set <code className="font-mono text-xs">{p.envVar}</code> on the server first
+                      {p.provider === 'local' ? (
+                        <>
+                          Set <code className="font-mono text-xs">{p.envVar}</code> on the server
+                        </>
+                      ) : (
+                        <Link
+                          to="/settings/keys"
+                          className="font-medium text-brand-text hover:underline"
+                        >
+                          Add a key first
+                        </Link>
+                      )}
                     </span>
                   )
                 }
@@ -226,12 +249,12 @@ function SettingsForm({ saved }: { saved: AiSettings }) {
                 aria-describedby="model-help"
               />
               <datalist id="model-suggestions">
-                {chosen.suggestedModels.map((m) => (
+                {suggestions.map((m) => (
                   <option key={m} value={m} />
                 ))}
               </datalist>
               <div className="mt-2.5 flex flex-wrap gap-1.5">
-                {chosen.suggestedModels.map((m) => (
+                {suggestions.map((m) => (
                   <button
                     key={m}
                     type="button"
@@ -249,8 +272,18 @@ function SettingsForm({ saved }: { saved: AiSettings }) {
               </div>
               <p id="model-help" className="mt-2 text-xs text-muted">
                 Exactly as {AI_PROVIDER_LABELS[chosen.provider]} names it.
-                {chosen.provider === 'local' &&
-                  ' The server URL comes from LOCAL_AI_BASE_URL, e.g. Ollama at http://localhost:11434/v1.'}
+                {chosen.provider === 'local' && (
+                  <>
+                    {' '}
+                    These are the models downloaded on this computer.{' '}
+                    <Link
+                      to="/settings/models"
+                      className="font-medium text-brand-text hover:underline"
+                    >
+                      Compare or download models
+                    </Link>
+                  </>
+                )}
               </p>
             </div>
             <div className="flex flex-col gap-2.5">

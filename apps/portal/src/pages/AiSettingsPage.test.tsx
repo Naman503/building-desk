@@ -11,6 +11,9 @@ const provider = (name: string, configured: boolean, defaultModel: string, envVa
   provider: name,
   configured,
   envVar,
+  keySource: configured && name !== 'local' ? 'env' : null,
+  keyHint: null,
+  keyUnreadable: false,
   defaultModel,
   suggestedModels: [defaultModel],
 });
@@ -26,6 +29,8 @@ const settings = {
     provider('local', true, 'llama3.2', 'LOCAL_AI_BASE_URL'),
   ],
   usage: [],
+  keyStorage: true,
+  keyStorageWeak: false,
   updatedAt: null,
   updatedBy: null,
 };
@@ -55,7 +60,10 @@ describe('AiSettingsPage', () => {
     expect(await screen.findByRole('radio', { name: /Off/ })).toBeChecked();
     expect(screen.getByRole('radio', { name: /Anthropic/ })).toBeEnabled();
     expect(screen.getByRole('radio', { name: /OpenAI/ })).toBeDisabled();
-    expect(screen.getByText('OPENAI_API_KEY')).toBeInTheDocument();
+    expect(screen.getAllByRole('link', { name: 'Add a key first' })[0]).toHaveAttribute(
+      'href',
+      '/settings/keys',
+    );
     expect(screen.getByText('No AI calls yet')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Save settings' })).not.toBeInTheDocument();
   });
@@ -63,6 +71,14 @@ describe('AiSettingsPage', () => {
   it('fills in the provider default model, tests it, and saves the choice', async () => {
     fetchMock.mockImplementation(async (input, init) => {
       const url = String(input);
+      if (url.endsWith('/admin/ai/local'))
+        return json(200, {
+          state: 'running',
+          version: '0.40.22',
+          models: [],
+          catalog: [],
+          pull: null,
+        });
       if (url.endsWith('/admin/ai/test'))
         return json(200, {
           ok: true,

@@ -1,10 +1,13 @@
 import { type ConsoleActivityItem, ROLE_LABELS, STATUS_LABELS } from '@building-desk/shared';
 import {
   Ban,
+  Building2,
   CircleDot,
   ClipboardPlus,
   Copy,
+  Download,
   ImagePlus,
+  KeyRound,
   Lock,
   type LucideIcon,
   MailPlus,
@@ -92,6 +95,32 @@ function describe(i: ConsoleActivityItem): { icon: LucideIcon; text: string; ton
         icon: UserMinus,
         text: `ended the tenancy of ${i.subject ?? 'a tenant'}`,
         tone: 'text-hold-text',
+      };
+    case 'staff_invited':
+      return {
+        icon: MailPlus,
+        text: `invited ${i.subject ?? 'a team member'}${i.detail ? ` to ${i.detail}` : ''}`,
+        tone: 'text-brand-text',
+      };
+    case 'staff_buildings_changed':
+      return {
+        icon: Building2,
+        text: `moved ${i.subject ?? 'a team member'} to ${i.detail ?? 'other buildings'}`,
+        tone: 'text-muted',
+      };
+    case 'ai_key_saved':
+      return {
+        icon: KeyRound,
+        text: `saved an API key for ${i.detail ?? 'AI'}`,
+        tone: 'text-brand-text',
+      };
+    case 'ai_key_removed':
+      return { icon: KeyRound, text: `removed the ${i.detail ?? ''} API key`, tone: 'text-muted' };
+    case 'ai_model_downloaded':
+      return {
+        icon: Download,
+        text: `downloaded the local model ${i.detail ?? ''}`,
+        tone: 'text-muted',
       };
     default:
       return { icon: CircleDot, text: 'changed', tone: 'text-muted' };
