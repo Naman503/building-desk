@@ -11,6 +11,7 @@ import { HttpError, problemResponse, validationError } from './lib/problem';
 import { adminRoutes } from './routes/admin';
 import { aiRoutes } from './routes/ai';
 import { authRoutes } from './routes/auth';
+import { consoleRoutes } from './routes/console';
 import { eventRoutes } from './routes/events';
 import { healthRoutes } from './routes/health';
 import { photoRoutes } from './routes/photos';
@@ -103,6 +104,7 @@ export function createApp(deps: Deps) {
   app.route('/v1/auth', authRoutes());
   app.route('/v1', requestRoutes());
   app.route('/v1', adminRoutes());
+  app.route('/v1', consoleRoutes());
   app.route('/v1', eventRoutes());
   app.route('/v1', photoRoutes());
   app.route('/v1', aiRoutes());
