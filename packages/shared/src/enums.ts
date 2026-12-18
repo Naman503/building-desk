@@ -1,4 +1,5 @@
-export const ROLES = ['tenant', 'technician', 'manager'] as const;
+/** `admin` runs system settings (AI providers); it sees no buildings and no requests. */
+export const ROLES = ['tenant', 'technician', 'manager', 'admin'] as const;
 export type Role = (typeof ROLES)[number];
 export const STAFF_ROLES = ['technician', 'manager'] as const satisfies readonly Role[];
 
@@ -90,3 +91,16 @@ export const PHOTO_LIMITS = {
   /** Detected from the file's bytes, not its name or declared type. */
   acceptedTypes: ['image/jpeg', 'image/png', 'image/webp'],
 } as const;
+
+/** Where AI suggestions come from. `local` is any OpenAI-compatible server, such as Ollama. */
+export const AI_PROVIDERS = ['anthropic', 'openai', 'gemini', 'local'] as const;
+export type AiProvider = (typeof AI_PROVIDERS)[number];
+export const AI_PROVIDER_LABELS: Record<AiProvider, string> = {
+  anthropic: 'Anthropic (Claude)',
+  openai: 'OpenAI',
+  gemini: 'Google Gemini',
+  local: 'Local model',
+};
+/** The AI features an admin can switch on and off. */
+export const AI_FEATURES = ['triage', 'duplicates', 'helpers'] as const;
+export type AiFeature = (typeof AI_FEATURES)[number];
