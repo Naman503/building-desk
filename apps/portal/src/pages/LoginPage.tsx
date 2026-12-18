@@ -1,5 +1,5 @@
 import { type FormEvent, useState } from 'react';
-import { Navigate, useLocation, useNavigate } from 'react-router';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router';
 import { LogoCube, LogoMark } from '../components/Logo';
 import { Button, inputClass } from '../components/ui';
 import { ApiError } from '../lib/api';
@@ -109,6 +109,12 @@ export function LoginPage() {
           >
             Sign in
           </Button>
+          <p className="mt-6 text-center text-sm text-muted">
+            Got an invite code?{' '}
+            <Link to="/join" className="font-medium text-brand-text hover:underline">
+              Set up your account
+            </Link>
+          </p>
         </form>
       </section>
     </div>

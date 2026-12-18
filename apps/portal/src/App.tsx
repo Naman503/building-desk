@@ -8,6 +8,7 @@ import { useAuth } from './lib/auth';
 // Each page is its own download, fetched the first time it is opened, so signing in does not
 // wait for screens the user may never visit.
 const LoginPage = lazy(() => import('./pages/LoginPage').then((m) => ({ default: m.LoginPage })));
+const JoinPage = lazy(() => import('./pages/JoinPage').then((m) => ({ default: m.JoinPage })));
 const DashboardPage = lazy(() =>
   import('./pages/DashboardPage').then((m) => ({ default: m.DashboardPage })),
 );
@@ -72,6 +73,7 @@ export function App() {
     <Suspense fallback={<Spinner label="Loading" />}>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/join" element={<JoinPage />} />
         <Route element={<RequireSignIn />}>
           <Route element={<Layout />}>
             <Route element={<RequireSignIn only="staff" />}>

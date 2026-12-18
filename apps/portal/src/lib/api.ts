@@ -89,6 +89,20 @@ export async function login(email: string, password: string) {
   return session;
 }
 
+/** Create a staff or admin account from an invite code, then sign in with it. */
+export async function acceptInvite(code: string, email: string, password: string) {
+  const res = await fetch('/v1/auth/invites/accept', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ code, email, password, client: 'web' }),
+  });
+  if (!res.ok) throw await parseError(res);
+  const session = (await res.json()) as TokenResponse;
+  setSession(session);
+  return session;
+}
+
 export async function logout() {
   await fetch('/v1/auth/logout', { method: 'POST', credentials: 'same-origin' }).catch(() => {});
   setSession(null);
