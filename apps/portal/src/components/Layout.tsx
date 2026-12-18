@@ -8,6 +8,7 @@ import {
   Monitor,
   Moon,
   Search,
+  Sparkles,
   Sun,
   Users,
   X,
@@ -22,6 +23,13 @@ import { CommandPalette } from './CommandPalette';
 import { LogoMark } from './Logo';
 import { ShortcutsDialog } from './ShortcutsDialog';
 import { Kbd, Spinner } from './ui';
+
+const ROLE_TITLES = {
+  manager: 'Building manager',
+  technician: 'Technician',
+  admin: 'Admin',
+  tenant: 'Tenant',
+} as const;
 
 const navClass = ({ isActive }: { isActive: boolean }) =>
   `flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors ${
@@ -160,18 +168,27 @@ function SidebarContent({
       </button>
 
       <nav className="relative mt-4 flex flex-col gap-1" aria-label="Main">
-        <NavLink to="/" end className={navClass} onClick={onNavigate}>
-          <LayoutDashboard className="size-4" aria-hidden />
-          Home
-        </NavLink>
-        <NavLink to="/requests" className={navClass} onClick={onNavigate}>
-          <ClipboardList className="size-4" aria-hidden />
-          Requests
-        </NavLink>
-        <NavLink to="/board" className={navClass} onClick={onNavigate}>
-          <KanbanSquare className="size-4" aria-hidden />
-          Board
-        </NavLink>
+        {user.role === 'admin' ? (
+          <NavLink to="/settings/ai" className={navClass} onClick={onNavigate}>
+            <Sparkles className="size-4" aria-hidden />
+            AI settings
+          </NavLink>
+        ) : (
+          <>
+            <NavLink to="/" end className={navClass} onClick={onNavigate}>
+              <LayoutDashboard className="size-4" aria-hidden />
+              Home
+            </NavLink>
+            <NavLink to="/requests" className={navClass} onClick={onNavigate}>
+              <ClipboardList className="size-4" aria-hidden />
+              Requests
+            </NavLink>
+            <NavLink to="/board" className={navClass} onClick={onNavigate}>
+              <KanbanSquare className="size-4" aria-hidden />
+              Board
+            </NavLink>
+          </>
+        )}
         {user.role === 'manager' && (
           <NavLink to="/tenants" className={navClass} onClick={onNavigate}>
             <Users className="size-4" aria-hidden />
@@ -242,9 +259,7 @@ function SidebarContent({
           </span>
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-medium">{user.name}</p>
-            <p className="text-xs text-white/55">
-              {user.role === 'manager' ? 'Building manager' : 'Technician'}
-            </p>
+            <p className="text-xs text-white/55">{ROLE_TITLES[user.role]}</p>
           </div>
           <button
             type="button"

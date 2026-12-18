@@ -25,9 +25,11 @@ import {
   Lock,
   Mail,
   Phone,
+  Sparkles,
 } from 'lucide-react';
 import { type ChangeEvent, type FormEvent, useState } from 'react';
 import { Link, useParams } from 'react-router';
+import { DuplicateBanner, SummaryPanel } from '../components/AiHelpers';
 import { StatusBadge, UrgencyLabel } from '../components/badges';
 import { Dialog } from '../components/Dialog';
 import { Button, ErrorState, inputClass } from '../components/ui';
@@ -38,9 +40,11 @@ import {
   isRetryableUpload,
   type PhotoUpload,
   useAddPhoto,
+  useAiFeatures,
   useAssign,
   useComment,
   usePhotoUrl,
+  useReplyDraft,
   useRequest,
   useStaff,
   useTransition,
@@ -68,7 +72,8 @@ export function RequestDetailPage() {
       </div>
     );
   }
-  return <Detail request={request.data} />;
+  // Keyed by request: a draft or summary still on its way never lands on another request.
+  return <Detail key={request.data.id} request={request.data} />;
 }
 
 function BackLink() {
@@ -159,6 +164,7 @@ function Detail({ request: r }: { request: RequestDetail }) {
           </span>
         </div>
       </header>
+      <DuplicateBanner request={r} />
       <Progress status={r.status} />
 
       <div className="mt-8 grid gap-8 lg:grid-cols-[1fr_20rem]">
@@ -178,6 +184,7 @@ function Detail({ request: r }: { request: RequestDetail }) {
           <StatusPanel request={r} />
           {r.status !== 'open' && r.canAssign && <AssignPanel request={r} />}
           {r.canEdit && <TriagePanel request={r} />}
+          <SummaryPanel request={r} />
           <TenantPanel request={r} />
         </aside>
       </div>
@@ -636,6 +643,8 @@ function EventLine({ event: e }: { event: RequestEvent }) {
 
 function CommentBox({ requestId }: { requestId: string }) {
   const comment = useComment(requestId);
+  const features = useAiFeatures();
+  const draft = useReplyDraft(requestId);
   const [body, setBody] = useState('');
   const [internal, setInternal] = useState(false);
 
@@ -674,9 +683,22 @@ function CommentBox({ requestId }: { requestId: string }) {
           />
           Staff only
         </label>
-        <Button type="submit" busy={comment.isPending} disabled={!body.trim()}>
-          {internal ? 'Add note' : 'Send to tenant'}
-        </Button>
+        <div className="flex items-center gap-2">
+          {features.data?.helpers && !internal && (
+            <Button
+              variant="quiet"
+              busy={draft.isPending}
+              title="Write a reply with AI from the timeline. You can edit it before sending."
+              onClick={() => draft.mutate(undefined, { onSuccess: (d) => setBody(d.text) })}
+            >
+              {!draft.isPending && <Sparkles className="size-4" aria-hidden />}
+              Draft reply
+            </Button>
+          )}
+          <Button type="submit" busy={comment.isPending} disabled={!body.trim()}>
+            {internal ? 'Add note' : 'Send to tenant'}
+          </Button>
+        </div>
       </div>
     </form>
   );

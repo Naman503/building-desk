@@ -1,6 +1,11 @@
 import type {
+  AiFeatures,
+  AiSettings,
+  AiSettingsBody,
+  AiTestResult,
   Category,
   Dashboard,
+  DuplicateCheck,
   ListRequestsQuery,
   RequestDetail,
   RequestList,
@@ -37,6 +42,9 @@ export const keys = {
   dashboard: ['stats', 'dashboard'] as const,
   staff: ['staff'] as const,
   units: ['units'] as const,
+  aiFeatures: ['ai', 'features'] as const,
+  aiSettings: ['ai', 'settings'] as const,
+  duplicate: (id: string) => ['ai', 'duplicate', id] as const,
 };
 
 export function useRequestList(filters: Filters, enabled = true) {
@@ -219,3 +227,63 @@ export function useMoveRequest(onDone?: (v: Move) => void) {
     },
   });
 }
+
+// AI ----------------------------------------------------------------------------------------
+
+/** Which AI features an admin has switched on. */
+export const useAiFeatures = () =>
+  useQuery({
+    queryKey: keys.aiFeatures,
+    queryFn: () => api<AiFeatures>('/ai/features'),
+    staleTime: 5 * 60_000,
+  });
+
+/** An earlier report that looks like the same problem. Worked out once per request. */
+export const useDuplicateHint = (id: string, enabled: boolean) =>
+  useQuery({
+    queryKey: keys.duplicate(id),
+    queryFn: () => api<DuplicateCheck>(`/requests/${id}/duplicate-hint`),
+    enabled,
+    staleTime: Number.POSITIVE_INFINITY,
+    retry: false,
+  });
+
+const aiError = (err: unknown) =>
+  toast.error(err instanceof ApiError ? err.message : 'The AI did not answer. Try again.');
+
+export const useAiSummary = (id: string) =>
+  useMutation({
+    mutationFn: () => api<{ summary: string }>(`/requests/${id}/ai/summary`, { method: 'POST' }),
+    onError: aiError,
+  });
+
+export const useReplyDraft = (id: string) =>
+  useMutation({
+    mutationFn: () => api<{ text: string }>(`/requests/${id}/ai/reply`, { method: 'POST' }),
+    onError: aiError,
+  });
+
+export const useAiSettings = () =>
+  useQuery({ queryKey: keys.aiSettings, queryFn: () => api<AiSettings>('/admin/ai') });
+
+export function useSaveAiSettings() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: AiSettingsBody) => api<AiSettings>('/admin/ai', { method: 'PUT', body }),
+    onSuccess: (saved) => {
+      qc.setQueryData(keys.aiSettings, saved);
+      qc.invalidateQueries({ queryKey: keys.aiFeatures });
+      toast.success('AI settings saved');
+    },
+    onError: (err) =>
+      toast.error(err instanceof ApiError ? err.message : 'Could not save. Try again.'),
+  });
+}
+
+export const useTestAi = () =>
+  useMutation({
+    mutationFn: (body: AiSettingsBody) =>
+      api<AiTestResult>('/admin/ai/test', { method: 'POST', body }),
+    onError: (err) =>
+      toast.error(err instanceof ApiError ? err.message : 'Could not run the test. Try again.'),
+  });

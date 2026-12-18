@@ -215,3 +215,110 @@ describe('RequestDetailPage photos', () => {
     expect(screen.queryByText('Add photo')).not.toBeInTheDocument();
   });
 });
+
+describe('RequestDetailPage AI helpers', () => {
+  const fetchMock = vi.fn<typeof fetch>();
+  beforeEach(() => {
+    fetchMock.mockReset();
+    vi.stubGlobal('fetch', fetchMock);
+    vi.stubGlobal(
+      'URL',
+      Object.assign(URL, { createObjectURL: () => 'blob:photo', revokeObjectURL: () => {} }),
+    );
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  const otherId = '8b3e3e5a-3333-4e3e-9e3e-333333333333';
+  function serve(opts: { helpers: boolean; hint?: unknown }) {
+    fetchMock.mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes('/attachments/')) return new Response('jpeg', { status: 200 });
+      if (url.endsWith('/ai/features'))
+        return json(200, { triage: true, duplicates: true, helpers: opts.helpers });
+      if (url.endsWith('/duplicate-hint')) return json(200, { hint: opts.hint ?? null });
+      if (url.endsWith('/ai/reply')) return json(200, { text: 'Thanks, Tom is booked for today.' });
+      if (url.endsWith('/staff')) return json(200, []);
+      if (url.endsWith('/ai/summary'))
+        return json(200, { summary: 'Cold radiator; Tom assigned.' });
+      return json(200, detail({ canAssign: true }));
+    });
+  }
+
+  it('warns the manager about a likely duplicate, with a link to it', async () => {
+    serve({
+      helpers: false,
+      hint: {
+        request: { id: otherId, ref: 'BD-1001', title: 'Radiator cold', status: 'open' },
+        reason: 'Both describe the cold bedroom radiator.',
+        source: 'ai',
+      },
+    });
+    renderPage();
+    const banner = await screen.findByRole('complementary', { name: 'Possible duplicate' });
+    expect(banner).toHaveTextContent('Both describe the cold bedroom radiator.');
+    expect(screen.getByRole('link', { name: 'BD-1001' })).toHaveAttribute(
+      'href',
+      `/requests/${otherId}`,
+    );
+  });
+
+  it('shows no banner when nothing looks alike', async () => {
+    serve({ helpers: false });
+    renderPage();
+    await screen.findByText('Ben');
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        `/v1/requests/${id}/duplicate-hint`,
+        expect.anything(),
+      ),
+    );
+    expect(screen.queryByRole('complementary', { name: 'Possible duplicate' })).toBeNull();
+  });
+
+  it('drafts a reply into the comment box for staff to edit, when helpers are on', async () => {
+    serve({ helpers: true });
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Draft reply' }));
+    expect(await screen.findByDisplayValue('Thanks, Tom is booked for today.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Summarize' }));
+    expect(await screen.findByText('Cold radiator; Tom assigned.')).toBeInTheDocument();
+  });
+
+  it('never puts a draft for one request on another request opened meanwhile', async () => {
+    let finishDraft: (r: Response) => void = () => {};
+    serve({
+      helpers: true,
+      hint: {
+        request: { id: otherId, ref: 'BD-1001', title: 'Radiator cold', status: 'open' },
+        reason: 'Same radiator.',
+        source: 'ai',
+      },
+    });
+    const base = fetchMock.getMockImplementation();
+    fetchMock.mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith('/ai/reply')) return new Promise<Response>((done) => (finishDraft = done));
+      if (url.endsWith(`/requests/${otherId}`))
+        return json(200, detail({ id: otherId, ref: 'BD-1001', canAssign: true }));
+      return (base as typeof fetch)(input, init);
+    });
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Draft reply' }));
+    fireEvent.click(await screen.findByRole('link', { name: 'BD-1001' }));
+    // The second request's page has replaced the first: its reference is in the header.
+    await waitFor(() =>
+      expect(document.querySelector('span.font-mono')).toHaveTextContent('BD-1001'),
+    );
+    finishDraft(json(200, { text: 'A reply about the first request.' }));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByDisplayValue('A reply about the first request.')).toBeNull();
+  });
+
+  it('hides the AI buttons when helpers are off', async () => {
+    serve({ helpers: false });
+    renderPage();
+    await screen.findByText('Ben');
+    expect(screen.queryByRole('button', { name: 'Draft reply' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Summarize' })).toBeNull();
+  });
+});
