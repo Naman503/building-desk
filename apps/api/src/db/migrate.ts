@@ -1,4 +1,4 @@
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { createDb } from './client';
 import { withStartupLock } from './startup-lock';
@@ -15,7 +15,8 @@ export async function runMigrations(databaseUrl: string, folder = migrationsFold
   }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+// Compared as URLs, so a folder name with spaces (encoded as %20) still matches.
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error('DATABASE_URL is not set');
   await runMigrations(url);
