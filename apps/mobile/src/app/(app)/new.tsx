@@ -38,7 +38,9 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { categoryIcon, type IconComponent, icons } from '../../components/icons';
 import { ProblemHelp } from '../../components/ProblemHelp';
+import { TriageSuggestion } from '../../components/TriageSuggestion';
 import { Button, Chip, FormError, PressableScale, T, TextField } from '../../components/ui';
+import { applyTriage, triageChanges, useTriage } from '../../lib/ai';
 import { ApiError } from '../../lib/api';
 import { detailChips, hasDetail, ROOMS, roomFor, toggleDetail } from '../../lib/details';
 import { useDataSaver } from '../../lib/network';
@@ -400,6 +402,17 @@ export default function NewRequestScreen() {
     (p) => p.title.toLowerCase() !== title.trim().toLowerCase(),
   );
   const duplicate = likelyDuplicate(title, active);
+  const { saving: savingData } = useDataSaver();
+  const triage = useTriage(description, savingData);
+  const current = { title, category, urgency };
+  function takeSuggestion() {
+    if (!triage) return;
+    const next = applyTriage(triage, current, arrivedUrgency);
+    setTitle(next.title);
+    setCategory(next.category);
+    setUrgency(next.urgency);
+    setErrors((e) => ({ ...e, title: undefined, category: undefined }));
+  }
   function pick(p: Problem) {
     setPicked(p);
     setTitle(p.title);
@@ -671,6 +684,9 @@ export default function NewRequestScreen() {
                 Tap the microphone key on the keyboard and say what is wrong.
               </T>
             </Animated.View>
+          ) : null}
+          {triage && triageChanges(triage, current, arrivedUrgency) ? (
+            <TriageSuggestion suggestion={triage} onUse={takeSuggestion} />
           ) : null}
           <T v="caption" color="muted">
             Tap to add{category ? ` · picked for ${CATEGORY_LABELS[category].toLowerCase()}` : ''}
