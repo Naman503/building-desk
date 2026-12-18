@@ -1,2 +1,4 @@
 # A fixed test-only JWT secret in the API test helpers (not a real credential).
 393e5bf1c4bfe2612cd4caf17df082fe5f6b6745:apps/api/test/helpers.ts:generic-api-key:25
+# A made-up OpenAI-style key in the portal API-keys test (not a real credential).
+2aff9cc881ff9cb1d44efdcfc73e92a735b28d51:apps/portal/src/pages/AiKeysModels.test.tsx:generic-api-key:101
