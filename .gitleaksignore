@@ -1,0 +1,2 @@
+# A fixed test-only JWT secret in the API test helpers (not a real credential).
+393e5bf1c4bfe2612cd4caf17df082fe5f6b6745:apps/api/test/helpers.ts:generic-api-key:25
