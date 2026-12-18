@@ -31,6 +31,12 @@ export const aiProviderStatusSchema = z.object({
   configured: z.boolean(),
   /** The environment variable the server reads, so the admin knows what to set. */
   envVar: z.string(),
+  /** Where the key comes from: the server's environment (wins), one an admin saved, or none. */
+  keySource: z.enum(['env', 'saved']).nullable(),
+  /** The last four characters of a saved key, so an admin can tell keys apart. Never more. */
+  keyHint: z.string().nullable(),
+  /** A saved key the server cannot decrypt any more (its AI_KEYS_SECRET changed). */
+  keyUnreadable: z.boolean(),
   defaultModel: z.string(),
   suggestedModels: z.array(z.string()),
 });
@@ -48,6 +54,10 @@ export const aiSettingsSchema = aiSettingsBodySchema
     providers: z.array(aiProviderStatusSchema),
     /** Calls in the last 7 days, per feature. */
     usage: z.array(aiUsageSchema),
+    /** Whether admins can save keys here: the server needs AI_KEYS_SECRET to encrypt them. */
+    keyStorage: z.boolean(),
+    /** The secret is the example value from the repository, so saved keys are not really safe. */
+    keyStorageWeak: z.boolean(),
     updatedAt: z.iso.datetime().nullable(),
     updatedBy: z.string().nullable(),
   })
@@ -65,6 +75,106 @@ export const aiTestResultSchema = z
   })
   .meta({ id: 'AiTestResult' });
 export type AiTestResult = z.infer<typeof aiTestResultSchema>;
+
+/** Providers that take an API key an admin can save. The local server has no key. */
+export const KEYED_PROVIDERS = ['anthropic', 'openai', 'gemini'] as const;
+export type KeyedProvider = (typeof KEYED_PROVIDERS)[number];
+
+export const aiKeyBodySchema = z
+  .object({
+    apiKey: z
+      .string()
+      .trim()
+      .min(20, 'This is too short to be an API key')
+      .max(300, 'This is too long to be an API key')
+      .regex(/^[\w.:+/=~-]+$/, 'Paste the key alone, without spaces or quotes'),
+  })
+  .meta({ id: 'AiKeyBody' });
+export type AiKeyBody = z.infer<typeof aiKeyBodySchema>;
+
+// Local models (Ollama) ---------------------------------------------------------------------
+
+/** An Ollama model name such as "qwen3:4b" or "library/qwen3:4b". */
+export const localModelNameSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(100)
+  .regex(
+    /^[a-z0-9][a-z0-9._-]*(\/[a-z0-9][a-z0-9._-]*)?(:[a-zA-Z0-9][\w.-]*)?$/,
+    'Use the name as Ollama lists it, for example qwen3:4b',
+  );
+
+export const LOCAL_MODEL_KINDS = [
+  'chat',
+  'reasoning',
+  'vision',
+  'tools',
+  'code',
+  'embedding',
+] as const;
+export type LocalModelKind = (typeof LOCAL_MODEL_KINDS)[number];
+
+/** How much memory a model needs, from its size: what kind of computer runs it well. */
+export const RESOURCE_TIERS = ['light', 'medium', 'heavy', 'very_heavy'] as const;
+export type ResourceTier = (typeof RESOURCE_TIERS)[number];
+
+const localModelFields = {
+  name: z.string(),
+  sizeBytes: z.number().int(),
+  /** Billions of parameters, when known. */
+  parameters: z.number().nullable(),
+  contextLength: z.number().int().nullable(),
+  kinds: z.array(z.enum(LOCAL_MODEL_KINDS)),
+  /** Estimated memory to run it with a short context, in GB. */
+  memoryGb: z.number(),
+  tier: z.enum(RESOURCE_TIERS),
+  /** Can answer the app's questions (an embedding-only model cannot). */
+  usable: z.boolean(),
+};
+
+export const localModelSchema = z
+  .object({
+    ...localModelFields,
+    family: z.string().nullable(),
+    quantization: z.string().nullable(),
+    modifiedAt: z.iso.datetime().nullable(),
+  })
+  .meta({ id: 'LocalModel' });
+export type LocalModel = z.infer<typeof localModelSchema>;
+
+export const catalogModelSchema = z
+  .object({ ...localModelFields, note: z.string(), downloaded: z.boolean() })
+  .meta({ id: 'CatalogModel' });
+export type CatalogModel = z.infer<typeof catalogModelSchema>;
+
+export const modelPullSchema = z
+  .object({
+    model: z.string(),
+    state: z.enum(['downloading', 'done', 'failed', 'cancelled']),
+    /** Ollama's step, e.g. "downloading" or "verifying sha256 digest". */
+    step: z.string(),
+    completedBytes: z.number().int(),
+    totalBytes: z.number().int(),
+    error: z.string().nullable(),
+    startedAt: z.iso.datetime(),
+  })
+  .meta({ id: 'ModelPull' });
+export type ModelPull = z.infer<typeof modelPullSchema>;
+
+export const localAiSchema = z
+  .object({
+    /** not_configured: no LOCAL_AI_BASE_URL. unreachable: Ollama is not installed or not running. */
+    state: z.enum(['not_configured', 'unreachable', 'running']),
+    version: z.string().nullable(),
+    models: z.array(localModelSchema),
+    catalog: z.array(catalogModelSchema),
+    pull: modelPullSchema.nullable(),
+  })
+  .meta({ id: 'LocalAi' });
+export type LocalAi = z.infer<typeof localAiSchema>;
+
+export const pullBodySchema = z.object({ model: localModelNameSchema }).meta({ id: 'PullBody' });
 
 /** Which features are on, for the apps to show or hide AI parts. No provider details. */
 export const aiFeaturesSchema = featureFlags.meta({ id: 'AiFeatures' });

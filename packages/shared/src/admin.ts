@@ -146,6 +146,9 @@ export const AUDIT_ACTIONS = [
   'tenancy_ended',
   'staff_invited',
   'staff_buildings_changed',
+  'ai_key_saved',
+  'ai_key_removed',
+  'ai_model_downloaded',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
