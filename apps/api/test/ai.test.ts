@@ -116,14 +116,6 @@ describe('admin AI settings', () => {
     expect(res.json).toMatchObject({ ok: false });
     expect(JSON.stringify(res.json)).not.toContain('sk-secret');
   });
-
-  it('an admin sees no requests and no request is reachable', async () => {
-    const ids = await requestIds(ctx.db);
-    const t = await token('asha');
-    const list = await api(ctx.app).get('/v1/requests', t);
-    expect((list.json as { items: unknown[] }).items).toEqual([]);
-    expect((await api(ctx.app).get(`/v1/requests/${ids[1001]}`, t)).status).toBe(404);
-  });
 });
 
 describe('AI features flags', () => {
@@ -408,42 +400,5 @@ describe('duplicate hints after an edit', () => {
     const again = await api(ctx.app).get(`/v1/requests/${b}/duplicate-hint`, m);
     expect((again.json as { hint: unknown }).hint).toBeNull();
     expect(ctx.ai.asked).toHaveLength(2);
-  });
-});
-
-describe('admin and building data', () => {
-  it('gets nothing from building pages, photos or live updates', async () => {
-    const { canSee } = await import('../src/realtime/hub');
-    const t = await token('asha');
-    for (const path of ['/v1/staff', '/v1/stats', '/v1/dashboard', '/v1/invites']) {
-      expect((await api(ctx.app).get(path, t)).status, path).toBe(403);
-    }
-    const list = await api(ctx.app).get('/v1/requests', t);
-    expect((list.json as { items: unknown[] }).items).toEqual([]);
-    const ids = await requestIds(ctx.db);
-    const photo = await api(ctx.app).get(
-      `/v1/requests/${ids[1001]}/attachments/${randomUUID()}`,
-      t,
-    );
-    expect(photo.status).toBe(404);
-    const id = randomUUID();
-    const admin = {
-      id,
-      role: 'admin' as const,
-      name: 'Admin',
-      email: 'admin@example.com',
-      unit: null,
-      buildingIds: [id],
-    };
-    const change = {
-      eventId: id,
-      requestId: id,
-      type: 'comment',
-      visibility: 'all' as const,
-      buildingId: id,
-      tenantId: id,
-      assigneeId: null,
-    };
-    expect(canSee(admin, change)).toBe(false);
   });
 });

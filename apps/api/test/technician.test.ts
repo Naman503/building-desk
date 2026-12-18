@@ -60,7 +60,7 @@ describe('technician on a request', () => {
       priya: 404, // a technician not on it
       leo: 404,
       omar: 404, // the manager of another building
-      asha: 404, // the admin sees no requests
+      asha: 200, // the admin oversees every building, read-only
     };
     for (const [who, status] of Object.entries(expected)) {
       expect((await card(ids[1001] as string, who as DemoUserKey)).status, who).toBe(status);

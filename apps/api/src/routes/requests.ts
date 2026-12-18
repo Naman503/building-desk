@@ -171,7 +171,7 @@ const statsRoute = createRoute({
   tags: ['Staff'],
   summary: 'Counts for the dashboard, scoped to the caller',
   ...secured,
-  middleware: [requireAuth, requireRole('manager', 'technician')],
+  middleware: [requireAuth, requireRole('manager', 'technician', 'admin')],
   responses: {
     200: { description: 'Stats', content: { 'application/json': { schema: statsSchema } } },
     ...problemResponses(401, 403),
@@ -184,7 +184,7 @@ const dashboardRoute = createRoute({
   tags: ['Staff'],
   summary: 'What needs attention, recent trend and activity, scoped to the caller',
   ...secured,
-  middleware: [requireAuth, requireRole('manager', 'technician')],
+  middleware: [requireAuth, requireRole('manager', 'technician', 'admin')],
   request: { query: dashboardQuerySchema },
   responses: {
     200: { description: 'Dashboard', content: { 'application/json': { schema: dashboardSchema } } },

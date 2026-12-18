@@ -4,7 +4,7 @@ import { and, count, eq, sql } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import { attachments, maintenanceRequests as requests } from '../db/schema';
 import { inspectPhoto } from '../lib/images';
-import { conflict, HttpError, notFound } from '../lib/problem';
+import { conflict, forbidden, HttpError, notFound } from '../lib/problem';
 import type { PhotoStore } from '../storage/photo-store';
 import type { AuthUser } from '../types';
 import { canAddPhotos, loadVisible } from './requests';
@@ -59,6 +59,7 @@ export async function addPhoto(
   input: Uint8Array,
   idempotencyKey?: string,
 ): Promise<AddPhotoResult> {
+  if (user.role === 'admin') throw forbidden('Admins can read requests but not change them');
   const current = await loadVisible(db, user, requestId);
   if (idempotencyKey) {
     const earlier = await findByKey(db, user, requestId, idempotencyKey);

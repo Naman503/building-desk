@@ -50,8 +50,8 @@ export function visibleTo(user: AuthUser): SQL {
     case 'manager':
       return inBuildings(user);
     case 'admin':
-      // Admins run system settings and see no requests.
-      return sql`false`;
+      // Admins oversee every building. They read requests but never change them.
+      return sql`true`;
   }
 }
 
@@ -148,6 +148,7 @@ export async function listRequests(db: Db, user: AuthUser, query: ListRequestsQu
     conditions.push(eq(requests.urgency, query.urgency));
   }
   if (query.category) conditions.push(eq(requests.category, query.category));
+  if (query.buildingId) conditions.push(eq(requests.buildingId, query.buildingId));
   if (query.assigneeId === 'unassigned') conditions.push(isNull(requests.assigneeId));
   else if (query.assigneeId) conditions.push(eq(requests.assigneeId, query.assigneeId));
 
@@ -286,7 +287,7 @@ export async function getRequestDetail(db: Db, user: AuthUser, id: string): Prom
       createdAt: p.createdAt.toISOString(),
       uploadedBy: { id: p.uploaderId, name: p.uploaderName },
     })),
-    canAddPhotos: canAddPhotos(summary.status, photoRows.length),
+    canAddPhotos: user.role !== 'admin' && canAddPhotos(summary.status, photoRows.length),
     access: { entryAllowed: extra.entryAllowed, bestTime: extra.bestTime },
   };
 }
@@ -438,6 +439,7 @@ export async function transitionRequest(
   to: RequestStatus,
   note?: string,
 ) {
+  if (user.role === 'admin') throw forbidden('Admins can read requests but not change them');
   await db.transaction(async (tx) => {
     const current = await loadVisible(tx, user, id);
     if (!canTransition(current.status, to, user.role)) {
@@ -544,6 +546,7 @@ export async function addComment(
   body: string,
   internal: boolean,
 ) {
+  if (user.role === 'admin') throw forbidden('Admins can read requests but not change them');
   const current = await loadVisible(db, user, id);
   if (current.status === 'cancelled' || current.status === 'closed') {
     throw conflict('request_closed', 'This request is closed');
