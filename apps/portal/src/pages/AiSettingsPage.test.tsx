@@ -54,7 +54,7 @@ describe('AiSettingsPage', () => {
     expect(screen.getByRole('radio', { name: /OpenAI/ })).toBeDisabled();
     expect(screen.getByText('OPENAI_API_KEY')).toBeInTheDocument();
     expect(screen.getByText('No AI calls yet')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Save settings' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Save settings' })).not.toBeInTheDocument();
   });
 
   it('fills in the provider default model, tests it, and saves the choice', async () => {
@@ -111,7 +111,7 @@ describe('AiSettingsPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
     expect(screen.getByRole('radio', { name: /Off/ })).toBeChecked();
     expect(screen.getByRole('switch', { name: /Duplicate check/ })).toBeChecked();
-    expect(screen.getByRole('button', { name: 'Save settings' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Save settings' })).not.toBeInTheDocument();
   });
 
   it('sums the week into a status line', async () => {

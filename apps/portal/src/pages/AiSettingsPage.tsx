@@ -352,37 +352,34 @@ function SettingsForm({ saved }: { saved: AiSettings }) {
 
       <Usage usage={saved.usage} />
 
-      <div
-        className={`sticky bottom-4 z-10 flex flex-wrap items-center gap-3 rounded-2xl px-4 py-3 transition-[background-color,box-shadow,color] duration-200 ${
-          changed ? 'bg-ink text-paper shadow-lift' : 'bg-panel shadow-card'
-        }`}
-      >
-        {changed ? (
-          <>
-            <span className="size-2 rounded-full bg-glow" aria-hidden />
-            <p className="min-w-0 flex-1 text-sm">Unsaved: {changes.join(', ')}</p>
-            <button
-              type="button"
-              onClick={() => {
-                test.reset();
-                setForm(initial);
-              }}
-              className="rounded-lg px-3 py-2 text-sm opacity-80 hover:opacity-100"
-            >
-              Discard
-            </button>
-          </>
-        ) : (
-          <p className="min-w-0 flex-1 text-xs text-muted">
-            {saved.updatedAt
-              ? `Last changed by ${saved.updatedBy ?? 'an admin'}, ${formatDateTime(saved.updatedAt)}`
-              : 'Not changed yet: AI is off.'}
+      <p className="text-xs text-muted">
+        {saved.updatedAt
+          ? `Last changed by ${saved.updatedBy ?? 'an admin'}, ${formatDateTime(saved.updatedAt)}`
+          : 'Not changed yet: AI is off.'}
+      </p>
+
+      {/* Only there while something is unsaved, so it never covers the page otherwise. */}
+      {changed && (
+        <div className="sticky bottom-4 z-10 flex animate-rise flex-wrap items-center gap-3 rounded-2xl bg-ink px-4 py-3 text-paper shadow-lift">
+          <span className="size-2 rounded-full bg-glow" aria-hidden />
+          <p className="min-w-0 flex-1 text-sm" aria-live="polite">
+            Unsaved: {changes.join(', ')}
           </p>
-        )}
-        <Button type="submit" busy={save.isPending} disabled={!changed}>
-          Save settings
-        </Button>
-      </div>
+          <button
+            type="button"
+            onClick={() => {
+              test.reset();
+              setForm(initial);
+            }}
+            className="rounded-lg px-3 py-2 text-sm opacity-80 hover:opacity-100"
+          >
+            Discard
+          </button>
+          <Button type="submit" busy={save.isPending}>
+            Save settings
+          </Button>
+        </div>
+      )}
     </form>
   );
 }
