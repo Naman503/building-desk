@@ -22,12 +22,12 @@
 tap, a broken AC) from their phone, the facility team tracks it in a web portal until it is
 fixed, and the tenant sees every step live. One API and database serve both.
 
-| | Who uses it | Built with | Folder |
-|---|---|---|---|
-| 📱 **Mobile app** | Tenants: report with photos, follow progress, works offline | Expo SDK 58 · React Native · Expo Router | [`apps/mobile`](apps/mobile) |
-| 🖥 **Web portal** | Managers, technicians and the admin | React 19 · Vite · TanStack Query · Tailwind | [`apps/portal`](apps/portal) |
-| ⚙️ **API** | Both, over REST + live events | Node 22 · Hono · Drizzle · Postgres 18 · OpenAPI | [`apps/api`](apps/api) |
-| 🧩 **Shared** | Schemas, enums and the status machine | Zod | [`packages/shared`](packages/shared) |
+|                   | Who uses it                                                 | Built with                                       | Folder                               |
+| ----------------- | ----------------------------------------------------------- | ------------------------------------------------ | ------------------------------------ |
+| 📱 **Mobile app** | Tenants: report with photos, follow progress, works offline | Expo SDK 58 · React Native · Expo Router         | [`apps/mobile`](apps/mobile)         |
+| 🖥 **Web portal**  | Managers, technicians and the admin                         | React 19 · Vite · TanStack Query · Tailwind      | [`apps/portal`](apps/portal)         |
+| ⚙️ **API**        | Both, over REST + live events                               | Node 22 · Hono · Drizzle · Postgres 18 · OpenAPI | [`apps/api`](apps/api)               |
+| 🧩 **Shared**     | Schemas, enums and the status machine                       | Zod                                              | [`packages/shared`](packages/shared) |
 
 ---
 
@@ -46,9 +46,9 @@ scripts/start.sh
 That builds and starts Postgres, photo storage, the API and the portal, applies migrations,
 seeds demo data, waits until everything answers, and prints where to go:
 
-| Open | Address |
-|---|---|
-| **Web portal** | <http://localhost:8080> |
+| Open                               | Address                      |
+| ---------------------------------- | ---------------------------- |
+| **Web portal**                     | <http://localhost:8080>      |
 | **API docs** (interactive OpenAPI) | <http://localhost:3000/docs> |
 
 > **No `.env` file needed.** Docker Compose has safe local defaults. To change ports or
@@ -75,13 +75,13 @@ computer running Metro by itself, so a simulator or a phone on the same Wi-Fi ne
 
 ### Useful commands
 
-| | |
-|---|---|
-| Put the demo data back | `scripts/start.sh --reset` |
-| Stop everything | `docker compose down` |
-| Lint, typecheck and every test | `scripts/verify.sh` |
-| End-to-end browser tests | `pnpm e2e` (with the stack running) |
-| Dev servers with hot reload | `pnpm --filter @building-desk/api dev` · `pnpm --filter @building-desk/portal dev` |
+|                                |                                                                                    |
+| ------------------------------ | ---------------------------------------------------------------------------------- |
+| Put the demo data back         | `scripts/start.sh --reset`                                                         |
+| Stop everything                | `docker compose down`                                                              |
+| Lint, typecheck and every test | `scripts/verify.sh`                                                                |
+| End-to-end browser tests       | `pnpm e2e` (with the stack running)                                                |
+| Dev servers with hot reload    | `pnpm --filter @building-desk/api dev` · `pnpm --filter @building-desk/portal dev` |
 
 ---
 
@@ -89,18 +89,18 @@ computer running Metro by itself, so a simulator or a phone on the same Wi-Fi ne
 
 Every demo account uses the password **`BuildingDesk!2026`**.
 
-| Role | Email | Where | What they see and do |
-|---|---|---|---|
-| 🏠 Tenant | `ana.tenant@example.com` | App | Her own requests, flat 2A, Maple Court |
-| 🏠 Tenant | `ben.tenant@example.com` | App | Flat 3B, Maple Court |
-| 🏠 Tenant | `carla.tenant@example.com` | App | Flat 101, Harbour View |
-| 🧑‍💼 Manager | `maya.manager@example.com` | Portal | Everything in Maple Court: assigns, progresses, invites |
-| 🧑‍💼 Manager | `omar.manager@example.com` | Portal | Everything in Harbour View |
-| 🔧 Technician | `tom.tech@example.com` · `priya.tech@example.com` | Portal | Jobs assigned to them in Maple Court |
-| 🔧 Technician | `leo.tech@example.com` | Portal | Jobs assigned to them in Harbour View |
-| 🛡 Admin | `admin@example.com` | Portal | Every building (read-only on repairs), people, activity, AI settings |
+| Role          | Email                                             | Where  | What they see and do                                                 |
+| ------------- | ------------------------------------------------- | ------ | -------------------------------------------------------------------- |
+| 🏠 Tenant     | `ana.tenant@example.com`                          | App    | Her own requests, flat 2A, Maple Court                               |
+| 🏠 Tenant     | `ben.tenant@example.com`                          | App    | Flat 3B, Maple Court                                                 |
+| 🏠 Tenant     | `carla.tenant@example.com`                        | App    | Flat 101, Harbour View                                               |
+| 🧑‍💼 Manager    | `maya.manager@example.com`                        | Portal | Everything in Maple Court: assigns, progresses, invites              |
+| 🧑‍💼 Manager    | `omar.manager@example.com`                        | Portal | Everything in Harbour View                                           |
+| 🔧 Technician | `tom.tech@example.com` · `priya.tech@example.com` | Portal | Jobs assigned to them in Maple Court                                 |
+| 🔧 Technician | `leo.tech@example.com`                            | Portal | Jobs assigned to them in Harbour View                                |
+| 🛡 Admin       | `admin@example.com`                               | Portal | Every building (read-only on repairs), people, activity, AI settings |
 
-**New tenant:** in the app tap *I have an invite code* and use **`MAPLE1A2`** with
+**New tenant:** in the app tap _I have an invite code_ and use **`MAPLE1A2`** with
 `new.tenant@example.com` (flat 1A). Managers and the admin can create more invites.
 
 ### Try the whole flow in two minutes
@@ -108,7 +108,7 @@ Every demo account uses the password **`BuildingDesk!2026`**.
 1. **App:** sign in as Ana and report a problem. Try it in flight mode: it waits in the outbox
    and is sent exactly once when you are back online.
 2. **Portal:** sign in as Maya. The request appears live. Assign it to Tom, then move it to
-   *In progress* and *Resolved*.
+   _In progress_ and _Resolved_.
 3. **App:** Ana's screen changes within a second, with no refresh.
 
 ---
@@ -127,21 +127,21 @@ Every demo account uses the password **`BuildingDesk!2026`**.
 
 ### Web portal
 
-| Manager home | Request detail |
-|---|---|
-| <img src="docs/screenshots/portal-dashboard-light.png" alt="Manager home"> | <img src="docs/screenshots/portal-request-detail.png" alt="Request detail"> |
-| **Board** | **Requests** |
-| <img src="docs/screenshots/portal-board.png" alt="Board"> | <img src="docs/screenshots/portal-requests.png" alt="Requests list"> |
-| **Admin overview (dark)** | **Local AI models (dark)** |
-| <img src="docs/screenshots/portal-admin-overview.png" alt="Admin overview"> | <img src="docs/screenshots/portal-local-models.png" alt="Local models"> |
+| Manager home                                                                | Request detail                                                              |
+| --------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| <img src="docs/screenshots/portal-dashboard-light.png" alt="Manager home">  | <img src="docs/screenshots/portal-request-detail.png" alt="Request detail"> |
+| **Board**                                                                   | **Requests**                                                                |
+| <img src="docs/screenshots/portal-board.png" alt="Board">                   | <img src="docs/screenshots/portal-requests.png" alt="Requests list">        |
+| **Admin overview (dark)**                                                   | **Local AI models (dark)**                                                  |
+| <img src="docs/screenshots/portal-admin-overview.png" alt="Admin overview"> | <img src="docs/screenshots/portal-local-models.png" alt="Local models">     |
 
 <details>
 <summary>More: sign-in, dark mode, API keys</summary>
 
-| | |
-|---|---|
-| <img src="docs/screenshots/portal-login.png" alt="Sign-in"> | <img src="docs/screenshots/portal-dashboard-dark.png" alt="Manager home, dark"> |
-| <img src="docs/screenshots/portal-api-keys.png" alt="API keys"> | |
+|                                                                 |                                                                                 |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| <img src="docs/screenshots/portal-login.png" alt="Sign-in">     | <img src="docs/screenshots/portal-dashboard-dark.png" alt="Manager home, dark"> |
+| <img src="docs/screenshots/portal-api-keys.png" alt="API keys"> |                                                                                 |
 
 </details>
 
@@ -190,13 +190,13 @@ The model is only ever called from the API, never from the app.
 
 ## 🛠 Troubleshooting
 
-| Problem | Fix |
-|---|---|
-| *Docker is not running* | Open Docker Desktop, wait for it to start, run the script again |
-| Port 3000 or 8080 is busy | Set `API_PORT` / `PORTAL_PORT` in `.env` (see `.env.example`) |
+| Problem                                | Fix                                                                              |
+| -------------------------------------- | -------------------------------------------------------------------------------- |
+| _Docker is not running_                | Open Docker Desktop, wait for it to start, run the script again                  |
+| Port 3000 or 8080 is busy              | Set `API_PORT` / `PORTAL_PORT` in `.env` (see `.env.example`)                    |
 | CocoaPods fails with an encoding error | Run `pnpm ios` with `LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8` (the script does this) |
-| The app cannot reach the API | Check `docker compose ps` shows the API healthy; on a phone, use the same Wi-Fi |
-| Want a clean slate | `scripts/start.sh --reset` |
+| The app cannot reach the API           | Check `docker compose ps` shows the API healthy; on a phone, use the same Wi-Fi  |
+| Want a clean slate                     | `scripts/start.sh --reset`                                                       |
 
 ---
 

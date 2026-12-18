@@ -6,19 +6,19 @@ an admin oversees every building. One Hono API on Postgres serves both. Shared Z
 
 ## Data model
 
-| Table | What it holds | Why it is shaped this way |
-|---|---|---|
-| `buildings`, `units` | A building and its flats | Every request belongs to one unit, so access can be scoped by building |
-| `users` | One row per person, `role` = tenant / technician / manager / admin, `status` | One login table; the role decides what each query may return |
-| `tenancies` | Tenant ↔ unit, with `active` | A tenant who moves out keeps their history but loses access |
-| `staff_buildings` | Technician/manager ↔ building | Staff can work in several buildings |
-| `invites` | Hashed one-time code, role, unit or buildings, expiry | Nobody self-registers: a manager or admin invites |
-| `refresh_tokens` | Hashed token, family, `replaced_by`, `revoked_at` | Rotation with reuse detection |
-| `maintenance_requests` | Ref `BD-1042`, unit, tenant, category, urgency, status, assignee, `idempotency_key`, `request_hash` | Unique `(tenant_id, idempotency_key)` makes create safe to retry |
-| `request_events` | Timeline: created, assigned, status, comment, photo, with `visibility` all/staff | One table is both the audit trail and the timeline; staff notes never reach tenants |
-| `attachments` | Photo object key, size, processing status | Bytes live in S3-compatible storage (SeaweedFS), never in Postgres |
-| `ai_settings`, `ai_provider_keys`, `ai_calls`, `duplicate_hints` | Chosen provider and model, encrypted keys, result and latency of each call, stored duplicate hints | AI is configurable and measurable without code changes |
-| `audit_log`, `user_preferences`, `rate_limits` | Admin actions, per-user defaults, shared rate-limit counters | Rate limits in Postgres work across several API instances |
+| Table                                                            | What it holds                                                                                       | Why it is shaped this way                                                           |
+| ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `buildings`, `units`                                             | A building and its flats                                                                            | Every request belongs to one unit, so access can be scoped by building              |
+| `users`                                                          | One row per person, `role` = tenant / technician / manager / admin, `status`                        | One login table; the role decides what each query may return                        |
+| `tenancies`                                                      | Tenant ↔ unit, with `active`                                                                        | A tenant who moves out keeps their history but loses access                         |
+| `staff_buildings`                                                | Technician/manager ↔ building                                                                       | Staff can work in several buildings                                                 |
+| `invites`                                                        | Hashed one-time code, role, unit or buildings, expiry                                               | Nobody self-registers: a manager or admin invites                                   |
+| `refresh_tokens`                                                 | Hashed token, family, `replaced_by`, `revoked_at`                                                   | Rotation with reuse detection                                                       |
+| `maintenance_requests`                                           | Ref `BD-1042`, unit, tenant, category, urgency, status, assignee, `idempotency_key`, `request_hash` | Unique `(tenant_id, idempotency_key)` makes create safe to retry                    |
+| `request_events`                                                 | Timeline: created, assigned, status, comment, photo, with `visibility` all/staff                    | One table is both the audit trail and the timeline; staff notes never reach tenants |
+| `attachments`                                                    | Photo object key, size, processing status                                                           | Bytes live in S3-compatible storage (SeaweedFS), never in Postgres                  |
+| `ai_settings`, `ai_provider_keys`, `ai_calls`, `duplicate_hints` | Chosen provider and model, encrypted keys, result and latency of each call, stored duplicate hints  | AI is configurable and measurable without code changes                              |
+| `audit_log`, `user_preferences`, `rate_limits`                   | Admin actions, per-user defaults, shared rate-limit counters                                        | Rate limits in Postgres work across several API instances                           |
 
 Status changes go through one transition table (`packages/shared/src/transitions.ts`):
 `open → assigned → in_progress → resolved → closed`, plus `on_hold`, tenant cancel while open and
@@ -32,7 +32,7 @@ create, get, patch, transitions, assign, comments, attachments · `staff`, `stat
 buildings, invites, activity, preferences, AI settings, keys, local models · `health`, `ready`.
 
 Errors are `application/problem+json`. Main codes: **400** validation, **401** no or expired token,
-**403** role not allowed for the action, **404** not found *or not yours* (existence is never
+**403** role not allowed for the action, **404** not found _or not yours_ (existence is never
 revealed), **409** invalid transition or state conflict, **413/415** photo too large or wrong type,
 **422** idempotency key reused with a different body, **429** rate limited.
 
