@@ -3,6 +3,7 @@ import type {
   RequestDetail,
   RequestList,
   RequestStatus,
+  TechnicianCard,
 } from '@building-desk/shared';
 import { photoRecheckInterval } from '@building-desk/shared';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -15,6 +16,8 @@ import { deletePhotos, type LocalPhoto, uploadPhoto } from './photos';
 export const keys = {
   list: (scope: 'active' | 'all') => ['requests', 'list', scope] as const,
   detail: (id: string) => ['requests', 'detail', id] as const,
+  // Under the request's key, so anything that refreshes the request refreshes this too.
+  technician: (id: string) => ['requests', 'detail', id, 'technician'] as const,
 };
 
 export function useMyRequests(scope: 'active' | 'all') {
@@ -44,6 +47,16 @@ export const useRequest = (id: string, enabled = true) =>
     queryFn: () => api<RequestDetail>(`/requests/${encodeURIComponent(id)}`),
     enabled,
     refetchInterval: (q) => photoRecheckInterval(q.state.data),
+  });
+
+export const useTechnician = (requestId: string, enabled = true) =>
+  useQuery({
+    queryKey: keys.technician(requestId),
+    queryFn: () =>
+      api<{ technician: TechnicianCard | null }>(
+        `/requests/${encodeURIComponent(requestId)}/technician`,
+      ),
+    enabled,
   });
 
 function useRequestMutation<V>(id: string, run: (v: V) => Promise<RequestDetail>) {

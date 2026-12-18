@@ -9,6 +9,7 @@ import {
   requestListSchema,
   staffMemberSchema,
   statsSchema,
+  technicianOnRequestSchema,
   transitionBodySchema,
   updateRequestBodySchema,
 } from '@building-desk/shared';
@@ -27,6 +28,7 @@ import {
   transitionRequest,
   updateRequest,
 } from '../domain/requests';
+import { technicianOnRequest } from '../domain/technician';
 import { problemResponses } from '../lib/problem';
 import { RateLimiter, rateLimit } from '../lib/rate-limit';
 import type { AppEnv } from '../types';
@@ -190,6 +192,24 @@ const dashboardRoute = createRoute({
   },
 });
 
+const technicianRoute = createRoute({
+  method: 'get',
+  path: '/requests/{id}/technician',
+  tags: ['Requests'],
+  summary: 'The technician on a request',
+  description:
+    'For anyone who may see the request. Work facts only (when they were assigned, jobs finished in this building, typical time to fix); never phone or email.',
+  ...secured,
+  request: { params: idParam },
+  responses: {
+    200: {
+      description: 'The technician, or null while nobody is assigned',
+      content: { 'application/json': { schema: technicianOnRequestSchema } },
+    },
+    ...problemResponses(400, 401, 404),
+  },
+});
+
 export function requestRoutes() {
   const app = new OpenAPIHono<AppEnv>();
   // Generous for people, tight enough to stop a runaway client or a spammer.
@@ -223,6 +243,15 @@ export function requestRoutes() {
   app.openapi(getRoute, async (c) => {
     const detail = await getRequestDetail(c.get('deps').db, c.get('user'), c.req.valid('param').id);
     return c.json(detail, 200);
+  });
+
+  app.openapi(technicianRoute, async (c) => {
+    const technician = await technicianOnRequest(
+      c.get('deps').db,
+      c.get('user'),
+      c.req.valid('param').id,
+    );
+    return c.json({ technician }, 200);
   });
 
   app.openapi(updateRoute, async (c) => {

@@ -30,6 +30,18 @@ export default function SignedInLayout() {
         }}
       />
       <Stack.Screen name="profile" options={{ title: 'Account' }} />
+      <Stack.Screen
+        name="technician/[id]"
+        options={{
+          // A native sheet: it follows the finger, and swiping down closes it.
+          presentation: 'formSheet',
+          sheetAllowedDetents: 'fitToContents',
+          sheetGrabberVisible: true,
+          sheetCornerRadius: 28,
+          headerShown: false,
+          contentStyle: { backgroundColor: c.paper },
+        }}
+      />
       <Stack.Screen name="find" options={{ headerShown: false, animation: 'fade' }} />
     </Stack>
   );

@@ -7,10 +7,11 @@ import {
   type RequestStatus,
   STATUS_LABELS,
 } from '@building-desk/shared';
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import {
   ArrowUp,
   Building2,
+  ChevronRight,
   CircleCheck,
   Clock,
   MapPin,
@@ -18,7 +19,7 @@ import {
   TriangleAlert,
   X,
 } from 'lucide-react-native';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -29,11 +30,12 @@ import {
   type TextInputInstance,
   View,
 } from 'react-native';
-import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
+import Animated, { FadeIn } from 'react-native-reanimated';
 import { z } from 'zod';
 import { DrawnAvatar, Spot, Technician } from '../../../components/Drawings';
 import { categoryIcon, type IconComponent, icons } from '../../../components/icons';
 import { Photos } from '../../../components/Photos';
+import { RefreshNote, usePullRefresh } from '../../../components/Refresh';
 import { TrackerSteps } from '../../../components/Tracker';
 import {
   Button,
@@ -52,7 +54,8 @@ import { ApiError } from '../../../lib/api';
 import { timeAgo } from '../../../lib/format';
 import { flagFromParam } from '../../../lib/params';
 import { useComment, useRequest, useTransition } from '../../../lib/queries';
-import { tenantStatusText, type as typeStyles, useTheme } from '../../../lib/theme';
+import { takeCompose, technicianStage } from '../../../lib/technician';
+import { elevation, tenantStatusText, type as typeStyles, useTheme } from '../../../lib/theme';
 
 /** What each tenant action is called, and whether it needs a confirmation first. */
 const ACTIONS: Partial<
@@ -249,6 +252,15 @@ function Composer({
   useEffect(() => () => clearTimeout(scrollTimer.current), []);
   const [body, setBody] = useState('');
   const comment = useComment(id);
+  // "Message" in the technician sheet: open the box once the sheet has gone.
+  useFocusEffect(
+    useCallback(() => {
+      if (!takeCompose(id)) return;
+      input.current?.focus();
+      clearTimeout(scrollTimer.current);
+      scrollTimer.current = setTimeout(() => onScrollToEnd?.(), 250);
+    }, [id, onScrollToEnd]),
+  );
   const canSend = body.trim().length > 0 && !comment.isPending;
   const send = () => {
     const text = body.trim();
@@ -386,15 +398,24 @@ function Detail({
 /** The shape of the request screen while it loads. */
 function DetailSkeleton() {
   return (
-    <View style={{ padding: 20, gap: 14 }} accessibilityLabel="Loading request">
-      <View style={{ flexDirection: 'row', gap: 8 }}>
-        <Skeleton style={{ width: 90, height: 22, borderRadius: 11 }} />
-        <Skeleton style={{ width: 70, height: 22, borderRadius: 11 }} />
+    <View style={{ padding: 20, gap: 20 }} accessibilityLabel="Loading request">
+      <View style={{ gap: 12 }}>
+        <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
+          <Skeleton style={{ width: 48, height: 48, borderRadius: 16 }} />
+          <View style={{ gap: 8, flex: 1 }}>
+            <Skeleton style={{ width: 80, height: 10 }} />
+            <View style={{ flexDirection: 'row', gap: 6 }}>
+              <Skeleton style={{ width: 86, height: 22, borderRadius: 11 }} />
+              <Skeleton style={{ width: 64, height: 22, borderRadius: 11 }} />
+            </View>
+          </View>
+        </View>
+        <Skeleton style={{ width: '85%', height: 26 }} />
+        <Skeleton style={{ width: '60%' }} />
       </View>
-      <Skeleton style={{ width: '85%', height: 26 }} />
-      <Skeleton style={{ width: '60%' }} />
-      <Skeleton style={{ height: 220, borderRadius: 22, marginTop: 10 }} />
-      <Skeleton style={{ height: 120, borderRadius: 22 }} />
+      <Skeleton style={{ height: 150, borderRadius: 22 }} />
+      <Skeleton style={{ height: 92, borderRadius: 22 }} />
+      <Skeleton style={{ height: 160, borderRadius: 22 }} />
     </View>
   );
 }
@@ -407,6 +428,8 @@ export default function RequestDetailScreen() {
   // The id comes from the route, which a deep link controls: only a UUID reaches the API.
   const validId = z.uuid().safeParse(id).success;
   const query = useRequest(id, validId);
+  const pull = usePullRefresh(query.refetch);
+  const router = useRouter();
 
   const notFound = (
     <CenterMessage
@@ -433,7 +456,7 @@ export default function RequestDetailScreen() {
   const r = query.data;
   const isOpen = !['closed', 'cancelled'].includes(r.status);
   return (
-    <>
+    <View style={{ flex: 1 }}>
       <Stack.Screen options={{ title: r.ref }} />
       <ScrollView
         ref={scroll}
@@ -445,15 +468,15 @@ export default function RequestDetailScreen() {
         keyboardDismissMode="interactive"
         refreshControl={
           <RefreshControl
-            refreshing={query.isRefetching}
-            onRefresh={() => void query.refetch()}
+            refreshing={pull.refreshing}
+            onRefresh={pull.onRefresh}
             tintColor={theme.c.brand}
           />
         }
       >
         {query.isError ? <StaleNotice onRetry={() => void query.refetch()} /> : null}
 
-        <Animated.View entering={FadeInDown.springify()} style={{ gap: 12 }}>
+        <Animated.View entering={FadeIn.duration(220)} style={{ gap: 12 }}>
           <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
             <IconTile icon={categoryIcon[r.category]} tone={categoryTone[r.category]} size={48} />
             <View style={{ gap: 6, flex: 1 }}>
@@ -479,23 +502,38 @@ export default function RequestDetailScreen() {
         ) : null}
 
         {r.assignee && isOpen ? (
-          <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <PressableScale
+            scaleTo={0.98}
+            haptic
+            onPress={() => router.push({ pathname: '/technician/[id]', params: { id: r.id } })}
+            accessibilityRole="button"
+            accessibilityLabel={`${r.assignee.name}, your technician, ${technicianStage(r.status).title.toLowerCase()}`}
+            accessibilityHint="Shows more about your technician"
+            style={[
+              {
+                backgroundColor: theme.c.panel,
+                borderRadius: 22,
+                padding: 18,
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 12,
+              },
+              elevation(theme),
+            ]}
+          >
             <DrawnAvatar name={r.assignee.name} size={44} technician />
-            <View style={{ flex: 1 }}>
+            <View style={{ flex: 1, gap: 2 }}>
               <T v="bodyStrong">{r.assignee.name}</T>
               <T v="small" color="muted">
-                {r.status === 'assigned'
-                  ? 'Your technician, on the way'
-                  : r.status === 'resolved'
-                    ? 'Your technician, done'
-                    : 'Your technician, at work'}
+                Your technician · {technicianStage(r.status).title.toLowerCase()}
+              </T>
+              <T v="caption" color={theme.c.brandText}>
+                See details
               </T>
             </View>
-            <Technician
-              pose={r.status === 'assigned' ? 'walk' : r.status === 'resolved' ? 'fixed' : 'work'}
-              height={76}
-            />
-          </Card>
+            <Technician pose={technicianStage(r.status).pose} height={76} />
+            <ChevronRight size={18} color={theme.c.faint} />
+          </PressableScale>
         ) : null}
 
         <Actions request={r} />
@@ -536,6 +574,7 @@ export default function RequestDetailScreen() {
           ) : null}
         </View>
       </ScrollView>
-    </>
+      <RefreshNote outcome={pull.outcome} top={8} />
+    </View>
   );
 }

@@ -64,7 +64,14 @@ export function HeroCard({ request: r }: { request: RequestSummary }) {
         </View>
         <TrackerBar status={r.status} />
         {r.assignee ? (
-          <View
+          // Its own button inside the card: the technician's details, not the request.
+          <PressableScale
+            scaleTo={0.97}
+            haptic
+            onPress={() => router.push({ pathname: '/technician/[id]', params: { id: r.id } })}
+            accessibilityRole="button"
+            accessibilityLabel={`${r.assignee.name}, your technician`}
+            accessibilityHint="Shows more about your technician"
             style={{
               flexDirection: 'row',
               alignItems: 'center',
@@ -82,9 +89,10 @@ export function HeroCard({ request: r }: { request: RequestSummary }) {
               </T>
             </View>
             <T v="label" color="brandText">
-              Track
+              Details
             </T>
-          </View>
+            <ChevronRight size={16} color={theme.c.brandText} />
+          </PressableScale>
         ) : null}
       </PressableScale>
     </View>

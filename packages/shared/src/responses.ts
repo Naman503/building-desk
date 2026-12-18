@@ -210,3 +210,33 @@ export const PHOTO_RECHECK_MS = 3000;
 
 export const photoRecheckInterval = (detail: RequestDetail | undefined) =>
   detail?.attachments.some((a) => a.status === 'processing') ? PHOTO_RECHECK_MS : false;
+
+/**
+ * The technician on a request, for whoever may see that request. Work facts only: a
+ * technician's phone and email are never shared, and messages go through the request.
+ */
+export const technicianCardSchema = z
+  .object({
+    id: z.uuid(),
+    name: z.string(),
+    buildingName: z.string(),
+    /** When they were given this request. */
+    assignedAt: z.iso.datetime().nullable(),
+    /** When they started work on it; null until then. */
+    startedAt: z.iso.datetime().nullable(),
+    /**
+     * Repairs they have finished, in every building they work in. Never counted per building:
+     * in a small building that would hint at what the neighbours reported.
+     */
+    jobsFinished: z.number().int(),
+    /** Median hours from assignment to fixed over the last 180 days; null with too few jobs. */
+    typicalFixHours: z.number().nullable(),
+    /** The kinds of repair they finish most often, most first: at most three, each done 3+ times. */
+    strengths: z.array(z.enum(CATEGORIES)).max(3),
+  })
+  .meta({ id: 'TechnicianCard' });
+export type TechnicianCard = z.infer<typeof technicianCardSchema>;
+
+export const technicianOnRequestSchema = z
+  .object({ technician: technicianCardSchema.nullable() })
+  .meta({ id: 'TechnicianOnRequest' });
