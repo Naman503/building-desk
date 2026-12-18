@@ -9,6 +9,7 @@ import {
   Monitor,
   Moon,
   Search,
+  Settings,
   Sparkles,
   Sun,
   Users,
@@ -228,6 +229,12 @@ const adminPages = (navigate: NavigateFunction): Page[] => [
     words: 'Activity audit log history',
     icon: Activity,
     run: () => navigate('/admin/activity'),
+  },
+  {
+    label: 'Settings',
+    words: 'Settings default building preferences',
+    icon: Settings,
+    run: () => navigate('/settings'),
   },
   {
     label: 'AI settings',

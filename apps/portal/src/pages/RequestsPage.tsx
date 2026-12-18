@@ -14,7 +14,14 @@ import { Kpis } from '../components/Kpis';
 import { Button, Card, EmptyState, ErrorState, inputClass, SkeletonRows } from '../components/ui';
 import { useUser } from '../lib/auth';
 import { timeAgo } from '../lib/format';
-import { type Filters, useBuildings, useRequestList, useStaff, useStats } from '../lib/queries';
+import {
+  type Filters,
+  useBuildingChoice,
+  useBuildings,
+  useRequestList,
+  useStaff,
+  useStats,
+} from '../lib/queries';
 
 const TABS: { value: Filters['status'] | 'all'; label: string }[] = [
   { value: 'active', label: 'Active' },
@@ -33,12 +40,13 @@ export function RequestsPage() {
   // Managers and the admin see every request they cover; a technician sees their own work.
   const isManager = user.role === 'manager' || isAdmin;
   const [params, setParams] = useSearchParams();
+  const choice = useBuildingChoice(params.get('building'), isAdmin);
   const status = (params.get('status') ?? 'active') as Filters['status'] | 'all';
   const filters: Filters = {
     status: status === 'all' ? undefined : status,
     urgency: (params.get('urgency') as Filters['urgency']) || undefined,
     category: (params.get('category') as Filters['category']) || undefined,
-    buildingId: params.get('building') || undefined,
+    buildingId: choice.buildingId,
     assigneeId: params.get('assignee') || undefined,
     q: params.get('q') || undefined,
   };
@@ -53,7 +61,7 @@ export function RequestsPage() {
   const stats = useStats();
   const staff = useStaff(user.role === 'manager');
   const buildings = useBuildings(isAdmin);
-  const list = useRequestList(filters);
+  const list = useRequestList(filters, choice.ready);
   const items = list.data?.pages.flatMap((p) => p.items) ?? [];
   const hasFilters = Boolean(
     filters.urgency || filters.category || filters.buildingId || filters.assigneeId || filters.q,
@@ -135,7 +143,7 @@ export function RequestsPage() {
           <select
             aria-label="Building"
             value={filters.buildingId ?? ''}
-            onChange={(e) => setParam('building', e.target.value)}
+            onChange={(e) => setParam('building', e.target.value || 'all')}
             className={`${inputClass} sm:w-44`}
           >
             <option value="">Every building</option>
@@ -177,7 +185,13 @@ export function RequestsPage() {
             {hasFilters ? (
               <Button
                 variant="quiet"
-                onClick={() => setParams(status === 'active' ? {} : { status: status ?? '' })}
+                onClick={() =>
+                  setParams({
+                    ...(status === 'active' ? {} : { status: status ?? '' }),
+                    // An admin's saved building is a filter too; clearing shows every building.
+                    ...(isAdmin ? { building: 'all' } : {}),
+                  })
+                }
               >
                 Clear filters
               </Button>

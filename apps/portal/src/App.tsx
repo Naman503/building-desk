@@ -30,6 +30,9 @@ const PeoplePage = lazy(() =>
 const ActivityPage = lazy(() =>
   import('./pages/ActivityPage').then((m) => ({ default: m.ActivityPage })),
 );
+const SettingsPage = lazy(() =>
+  import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })),
+);
 const TenantsPage = lazy(() =>
   import('./pages/TenantsPage').then((m) => ({ default: m.TenantsPage })),
 );
@@ -86,6 +89,7 @@ export function App() {
               <Route path={ADMIN_HOME} element={<AdminOverviewPage />} />
               <Route path="/admin/people" element={<PeoplePage />} />
               <Route path="/admin/activity" element={<ActivityPage />} />
+              <Route path="/settings" element={<SettingsPage />} />
               <Route path={AI_SETTINGS_PATH} element={<AiSettingsPage />} />
             </Route>
           </Route>

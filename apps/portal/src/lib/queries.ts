@@ -1,11 +1,15 @@
 import type {
   ActivityPage,
+  AdminInvite,
+  AdminInviteBody,
   AdminOverview,
+  AdminPreferences,
   AiFeatures,
   AiSettings,
   AiSettingsBody,
   AiTestResult,
   Category,
+  CreatedAdminInvite,
   Dashboard,
   DuplicateCheck,
   ListRequestsQuery,
@@ -62,6 +66,9 @@ export const keys = {
   activity: (kind?: string) => ['admin', 'activity', kind ?? 'all'] as const,
   buildings: ['buildings'] as const,
   people: ['people'] as const,
+  invites: ['admin-invites'] as const,
+  adminUnits: ['admin-units'] as const,
+  preferences: ['preferences'] as const,
 };
 
 export function useRequestList(filters: Filters, enabled = true) {
@@ -307,11 +314,17 @@ export const useTestAi = () =>
 
 // Admin console --------------------------------------------------------------------------------
 
-export const useAdminOverview = (buildingId?: string) =>
+const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+export const useAdminOverview = (buildingId: string | undefined, enabled = true) =>
   useQuery({
     queryKey: keys.overview(buildingId),
-    queryFn: () =>
-      api<AdminOverview>(`/admin/overview${buildingId ? `?buildingId=${buildingId}` : ''}`),
+    queryFn: () => {
+      const p = new URLSearchParams({ tz: timeZone() });
+      if (buildingId) p.set('buildingId', buildingId);
+      return api<AdminOverview>(`/admin/overview?${p}`);
+    },
+    enabled,
     placeholderData: keepPreviousData,
     staleTime: 60_000,
   });
@@ -375,3 +388,94 @@ export const useActivity = (kind?: ActivityPage['items'][number]['kind']) =>
     getNextPageParam: (last) => last.nextBefore ?? undefined,
     staleTime: 60_000,
   });
+
+export const usePreferences = (enabled = true) =>
+  useQuery({
+    queryKey: keys.preferences,
+    queryFn: () => api<AdminPreferences>('/admin/preferences'),
+    staleTime: Number.POSITIVE_INFINITY,
+    enabled,
+  });
+
+export function useSavePreferences() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: AdminPreferences) =>
+      api<AdminPreferences>('/admin/preferences', { method: 'PUT', body }),
+    onSuccess: (saved) => {
+      qc.setQueryData(keys.preferences, saved);
+      toast.success('Saved');
+    },
+    onError: (err) =>
+      toast.error(err instanceof ApiError ? err.message : 'Could not save. Try again.'),
+  });
+}
+
+export const useAdminInvites = () =>
+  useQuery({ queryKey: keys.invites, queryFn: () => api<AdminInvite[]>('/admin/invites') });
+
+export const useAdminUnits = (enabled: boolean) =>
+  useQuery({
+    queryKey: keys.adminUnits,
+    queryFn: () => api<Unit[]>('/admin/units'),
+    enabled,
+  });
+
+export function useCreateAdminInvite() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: AdminInviteBody) =>
+      api<CreatedAdminInvite>('/admin/invites', { method: 'POST', body }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: keys.invites });
+      qc.invalidateQueries({ queryKey: keys.adminUnits });
+      qc.invalidateQueries({ queryKey: keys.admin });
+    },
+  });
+}
+
+export function useRevokeAdminInvite() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api<void>(`/admin/invites/${id}`, { method: 'DELETE' }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: keys.invites });
+      qc.invalidateQueries({ queryKey: keys.adminUnits });
+      qc.invalidateQueries({ queryKey: keys.admin });
+      toast.success('Invite cancelled');
+    },
+    onError: (err) =>
+      toast.error(err instanceof ApiError ? err.message : 'Could not cancel. Try again.'),
+  });
+}
+
+export function useSetStaffBuildings() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, buildingIds }: { id: string; buildingIds: string[] }) =>
+      api<Person>(`/admin/people/${id}/buildings`, { method: 'PUT', body: { buildingIds } }),
+    onSuccess: (person) => {
+      qc.invalidateQueries({ queryKey: keys.people });
+      qc.invalidateQueries({ queryKey: keys.admin });
+      toast.success(`${person.name} now works in ${person.buildings.join(', ')}`);
+    },
+    onError: (err) =>
+      toast.error(err instanceof ApiError ? err.message : 'Could not save. Try again.'),
+  });
+}
+
+/**
+ * The building an admin page shows: the one in the address, "all" for every building, or with
+ * neither, the admin's saved default. `ready` is false until that default is known.
+ */
+export function useBuildingChoice(param: string | null, enabled = true) {
+  const prefs = usePreferences(enabled && param === null);
+  if (param === 'all') return { buildingId: undefined, ready: true };
+  if (param) return { buildingId: param, ready: true };
+  if (!enabled) return { buildingId: undefined, ready: true };
+  return {
+    buildingId: prefs.data?.defaultBuildingId ?? undefined,
+    // A failed preferences load falls back to every building rather than blocking the page.
+    ready: !prefs.isPending || prefs.isError,
+  };
+}

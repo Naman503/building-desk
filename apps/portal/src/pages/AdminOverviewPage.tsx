@@ -3,18 +3,19 @@ import { Clock, Hourglass, Inbox, MessageSquareReply, Siren, Wrench } from 'luci
 import type { ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { TrendChart } from '../components/TrendChart';
-import { Card, ErrorState } from '../components/ui';
+import { Card, Duration, ErrorState } from '../components/ui';
 import { formatHours } from '../lib/format';
-import { useAdminOverview, useBuildings } from '../lib/queries';
+import { useAdminOverview, useBuildingChoice, useBuildings } from '../lib/queries';
 
 const hoursText = (h: number | null) => (h === null ? '–' : formatHours(h));
 
 export function AdminOverviewPage() {
   const [params, setParams] = useSearchParams();
-  const buildingId = params.get('building') ?? undefined;
   const buildings = useBuildings();
-  const overview = useAdminOverview(buildingId);
-  const pick = (id?: string) => setParams(id ? { building: id } : {}, { replace: true });
+  const choice = useBuildingChoice(params.get('building'));
+  const buildingId = choice.buildingId;
+  const overview = useAdminOverview(buildingId, choice.ready);
+  const pick = (id?: string) => setParams({ building: id ?? 'all' }, { replace: true });
 
   return (
     <div className="mx-auto max-w-6xl">
@@ -39,7 +40,7 @@ export function AdminOverviewPage() {
         </fieldset>
       </header>
 
-      {overview.isPending ? (
+      {!choice.ready || overview.isPending ? (
         <OverviewSkeleton />
       ) : overview.isError ? (
         <Card className="mt-6">
@@ -117,11 +118,11 @@ function Body({ data, fading }: { data: AdminOverview; fading: boolean }) {
         <Kpi
           icon={MessageSquareReply}
           label="First response"
-          value={hoursText(t.firstResponseHours)}
+          value={<Duration hours={t.firstResponseHours} />}
         >
           Typical, last 90 days
         </Kpi>
-        <Kpi icon={Clock} label="Time to fix" value={hoursText(t.fixHours)}>
+        <Kpi icon={Clock} label="Time to fix" value={<Duration hours={t.fixHours} />}>
           Typical, last 90 days
         </Kpi>
         <Kpi
@@ -167,7 +168,7 @@ function Kpi({
 }: {
   icon: typeof Inbox;
   label: string;
-  value: string;
+  value: ReactNode;
   children: ReactNode;
 }) {
   return (

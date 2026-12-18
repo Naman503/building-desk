@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AiSettingsPage } from './AiSettingsPage';
 
@@ -33,7 +34,9 @@ function renderPage() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <AiSettingsPage />
+      <MemoryRouter>
+        <AiSettingsPage />
+      </MemoryRouter>
     </QueryClientProvider>,
   );
 }

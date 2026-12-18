@@ -17,6 +17,7 @@ import {
   Wand2,
 } from 'lucide-react';
 import { type FormEvent, type ReactNode, useState } from 'react';
+import { SettingsHeader } from '../components/SettingsTabs';
 import { Button, Card, EmptyState, ErrorState, inputClass, SkeletonRows } from '../components/ui';
 import { formatDateTime } from '../lib/format';
 import { useAiSettings, useSaveAiSettings, useTestAi } from '../lib/queries';
@@ -67,14 +68,7 @@ export function AiSettingsPage() {
   const settings = useAiSettings();
   return (
     <div className="mx-auto max-w-5xl">
-      <header>
-        <p className="text-sm font-medium text-muted">Admin</p>
-        <h1 className="mt-1 font-display text-3xl font-bold tracking-tight">AI settings</h1>
-        <p className="mt-1 max-w-2xl text-sm text-muted">
-          Pick who answers, which features use it, and see how it is doing. API keys stay in the
-          server's environment and are never shown here.
-        </p>
-      </header>
+      <SettingsHeader description="Pick who answers, which features use it, and see how it is doing. API keys stay in the server's environment and are never shown here." />
       {settings.isPending ? (
         <Card className="mt-6">
           <SkeletonRows rows={4} label="Loading AI settings" />

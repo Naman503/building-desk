@@ -26,9 +26,20 @@ function renderAt(ui: ReactNode, route = '/') {
 }
 
 const fetchMock = vi.fn<typeof fetch>();
+let preferences: { defaultBuildingId: string | null } = { defaultBuildingId: null };
 beforeEach(() => {
   fetchMock.mockReset();
-  vi.stubGlobal('fetch', fetchMock);
+  preferences = { defaultBuildingId: null };
+  // Pages around the one under test ask for these; each test mocks the rest.
+  vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    const get = (init?.method ?? 'GET') === 'GET';
+    if (url.endsWith('/admin/preferences') && get) {
+      return Promise.resolve(json(200, preferences));
+    }
+    if (url.endsWith('/admin/invites') && get) return Promise.resolve(json(200, []));
+    return fetchMock(input, init);
+  });
 });
 afterEach(() => vi.unstubAllGlobals());
 const calls = () => fetchMock.mock.calls.map(([input]) => String(input));
@@ -90,7 +101,9 @@ describe('AdminOverviewPage', () => {
     expect(screen.getByRole('link', { name: '1 suspended' })).toBeInTheDocument();
 
     fireEvent.click(await screen.findByRole('button', { name: 'Harbour View' }));
-    await waitFor(() => expect(calls()).toContain(`/v1/admin/overview?buildingId=${harbour.id}`));
+    await waitFor(() =>
+      expect(calls().some((c) => c.includes(`buildingId=${harbour.id}`))).toBe(true),
+    );
     expect(screen.getByRole('button', { name: 'Harbour View' })).toHaveAttribute(
       'aria-pressed',
       'true',
