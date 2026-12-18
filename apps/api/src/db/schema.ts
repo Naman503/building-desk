@@ -129,9 +129,12 @@ export const invites = pgTable(
   'invites',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    unitId: uuid('unit_id')
-      .notNull()
-      .references(() => units.id, { onDelete: 'cascade' }),
+    /** The account the invite creates. Tenants join a unit; staff join buildings. */
+    role: roleEnum('role').notNull().default('tenant'),
+    /** Set for a tenant invite only. */
+    unitId: uuid('unit_id').references(() => units.id, { onDelete: 'cascade' }),
+    /** Buildings a technician or manager will work in. Checked again when the code is used. */
+    buildingIds: uuid('building_ids').array().notNull().default(sql`'{}'::uuid[]`),
     email: citext('email').notNull(),
     name: text('name').notNull(),
     phone: text('phone'),
@@ -154,6 +157,7 @@ export const invites = pgTable(
     uniqueIndex('invites_one_pending_per_email_uq')
       .on(t.email)
       .where(sql`${t.usedAt} is null and ${t.revokedAt} is null`),
+    check('invites_unit_for_tenants', sql`(${t.role} = 'tenant') = (${t.unitId} is not null)`),
   ],
 );
 
@@ -367,3 +371,15 @@ export const auditLog = pgTable(
   },
   (t) => [index('audit_log_created_idx').on(t.createdAt)],
 );
+
+/** Per-person choices that follow them to any browser. */
+export const userPreferences = pgTable('user_preferences', {
+  userId: uuid('user_id')
+    .primaryKey()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  /** The building the admin console opens on. Null means every building. */
+  defaultBuildingId: uuid('default_building_id').references(() => buildings.id, {
+    onDelete: 'set null',
+  }),
+  updatedAt: updatedAt(),
+});

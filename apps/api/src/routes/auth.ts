@@ -5,7 +5,7 @@ import {
   userSchema,
 } from '@building-desk/shared';
 import { createRoute, OpenAPIHono } from '@hono/zod-openapi';
-import { and, eq, gt, isNull } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNull } from 'drizzle-orm';
 import type { Context } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { z } from 'zod';
@@ -18,7 +18,7 @@ import {
   signAccessToken,
 } from '../auth/tokens';
 import { loadAuthUser, toPublicUser } from '../auth/users';
-import { invites, refreshTokens, tenancies, users } from '../db/schema';
+import { buildings, invites, refreshTokens, staffBuildings, tenancies, users } from '../db/schema';
 import {
   getDummyPasswordHash,
   hashPassword,
@@ -117,7 +117,9 @@ const acceptInviteRoute = createRoute({
   method: 'post',
   path: '/invites/accept',
   tags: ['Auth'],
-  summary: 'Create a tenant account from an invite code and sign in',
+  summary: 'Create an account from an invite code and sign in',
+  description:
+    'Tenant invites are used in the mobile app; staff and admin invites in the web portal.',
   request: {
     body: {
       required: true,
@@ -250,6 +252,13 @@ export function authRoutes() {
       if (!invite || invite.email.toLowerCase() !== email) {
         throw new HttpError(400, 'invalid_invite', 'This invite code is invalid or has expired');
       }
+      // Each kind of account has one home: tenants the app, staff and admins the portal.
+      if (invite.role === 'tenant' && client === 'web') {
+        throw new HttpError(400, 'use_app', 'Tenant invites are used in the Building Desk app');
+      }
+      if (invite.role !== 'tenant' && client === 'mobile') {
+        throw new HttpError(400, 'use_portal', 'Staff invites are used in the web portal');
+      }
 
       const existing = await tx.query.users.findFirst({
         columns: { id: true },
@@ -258,20 +267,39 @@ export function authRoutes() {
       if (existing) {
         throw new HttpError(409, 'account_exists', 'An account with this email already exists');
       }
-      const occupied = await tx.query.tenancies.findFirst({
-        columns: { id: true },
-        where: and(eq(tenancies.unitId, invite.unitId), eq(tenancies.active, true)),
-      });
-      if (occupied) {
-        throw new HttpError(409, 'unit_occupied', 'This unit already has a tenant');
+      const unitId = invite.unitId;
+      if (unitId) {
+        const occupied = await tx.query.tenancies.findFirst({
+          columns: { id: true },
+          where: and(eq(tenancies.unitId, unitId), eq(tenancies.active, true)),
+        });
+        if (occupied) {
+          throw new HttpError(409, 'unit_occupied', 'This unit already has a tenant');
+        }
+      }
+      // Buildings removed since the invite was sent are skipped.
+      const places =
+        invite.buildingIds.length > 0
+          ? await tx
+              .select({ id: buildings.id })
+              .from(buildings)
+              .where(inArray(buildings.id, invite.buildingIds))
+          : [];
+      if ((invite.role === 'technician' || invite.role === 'manager') && places.length === 0) {
+        throw new HttpError(409, 'buildings_gone', 'The buildings in this invite no longer exist');
       }
 
       const [created] = await tx
         .insert(users)
-        .values({ email, passwordHash, name: invite.name, phone: invite.phone, role: 'tenant' })
+        .values({ email, passwordHash, name: invite.name, phone: invite.phone, role: invite.role })
         .returning({ id: users.id });
       if (!created) throw new Error('Failed to create user');
-      await tx.insert(tenancies).values({ userId: created.id, unitId: invite.unitId });
+      if (unitId) await tx.insert(tenancies).values({ userId: created.id, unitId });
+      if (places.length > 0) {
+        await tx
+          .insert(staffBuildings)
+          .values(places.map((b) => ({ userId: created.id, buildingId: b.id })));
+      }
       await tx.update(invites).set({ usedAt: new Date() }).where(eq(invites.id, invite.id));
       return created.id;
     });

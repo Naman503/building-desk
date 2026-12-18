@@ -24,6 +24,7 @@ describe('tenant onboarding', () => {
     expect(invite.headers.get('cache-control')).toBe('no-store');
 
     const accepted = await api(ctx.app).post('/v1/auth/invites/accept', {
+      client: 'mobile',
       code: invite.json.code.toLowerCase(),
       email: 'zoe@example.com',
       password: 'zoe likes 2 plants',
@@ -72,6 +73,7 @@ describe('tenant onboarding', () => {
       (await api(ctx.app).delete(`/v1/invites/${invite.json.id}`, maya.accessToken)).status,
     ).toBe(204);
     const accepted = await api(ctx.app).post('/v1/auth/invites/accept', {
+      client: 'mobile',
       code: invite.json.code,
       email: 'y@example.com',
       password: 'some good password 9',
@@ -112,12 +114,14 @@ describe('invite races', () => {
       maya.accessToken,
     );
     const first = await api(ctx.app).post('/v1/auth/invites/accept', {
+      client: 'mobile',
       code: invite.json.code,
       email: 'a@example.com',
       password: 'a good password 1',
     });
     expect(first.status).toBe(400);
     const ok = await api(ctx.app).post('/v1/auth/invites/accept', {
+      client: 'mobile',
       code: second.json.code,
       email: 'b@example.com',
       password: 'a good password 1',
@@ -137,6 +141,7 @@ describe('invite races', () => {
     const results = await Promise.all(
       Array.from({ length: 4 }, () =>
         api(ctx.app).post('/v1/auth/invites/accept', {
+          client: 'mobile',
           code: invite.json.code,
           email: 'c@example.com',
           password: 'a good password 1',

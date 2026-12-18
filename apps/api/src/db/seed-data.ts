@@ -10,6 +10,7 @@ import {
   staffBuildings,
   tenancies,
   units,
+  userPreferences,
   users,
 } from './schema';
 
@@ -33,6 +34,7 @@ export type DemoUserKey = keyof typeof DEMO_USERS;
 
 const TABLES = [
   'audit_log',
+  'user_preferences',
   'duplicate_hints',
   'ai_calls',
   'ai_settings',
@@ -117,6 +119,9 @@ export async function seedDemoData(db: Db, opts: { passwordHash?: string } = {})
       { userId: id('omar'), buildingId: harbour.id },
       { userId: id('leo'), buildingId: harbour.id },
     ]);
+
+    // The demo admin's console opens on Maple Court; they can change it in Settings.
+    await tx.insert(userPreferences).values({ userId: id('asha'), defaultBuildingId: maple.id });
 
     await tx.insert(tenancies).values([
       { userId: id('ana'), unitId: unit(maple.id, '2A').id },

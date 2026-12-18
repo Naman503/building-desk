@@ -1,5 +1,5 @@
 import type { Invite, Unit } from '@building-desk/shared';
-import { and, desc, eq, gt, inArray, isNull, or } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNull, ne, not, or } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import { buildings, invites, tenancies, units, users } from '../db/schema';
 import { inviteCode, sha256 } from '../lib/crypto';
@@ -12,7 +12,11 @@ const NONE = ['00000000-0000-0000-0000-000000000000'];
 const scopeIds = (user: AuthUser) => (user.buildingIds.length ? user.buildingIds : NONE);
 
 /** Units in the manager's buildings, with who lives there and any pending invite. */
-export async function listUnits(db: Db, user: AuthUser): Promise<Unit[]> {
+export const listUnits = (db: Db, user: AuthUser) => unitsIn(db, scopeIds(user));
+
+/** Units in these buildings, with who lives there and any pending invite. */
+export async function unitsIn(db: Db, buildingIds: string[]): Promise<Unit[]> {
+  if (buildingIds.length === 0) return [];
   const rows = await db
     .select({
       id: units.id,
@@ -22,7 +26,7 @@ export async function listUnits(db: Db, user: AuthUser): Promise<Unit[]> {
     })
     .from(units)
     .innerJoin(buildings, eq(buildings.id, units.buildingId))
-    .where(inArray(units.buildingId, scopeIds(user)))
+    .where(inArray(units.buildingId, buildingIds))
     .orderBy(buildings.name, units.label);
   if (rows.length === 0) return [];
 
@@ -139,6 +143,28 @@ export async function createInvite(
       where: eq(users.email, input.email),
     });
     if (existing) throw conflict('account_exists', 'An account with this email already exists');
+
+    // An invite for this email that the manager does not run (staff, admin, or a unit in
+    // another building) is not theirs to replace while it still works.
+    const [elsewhere] = await tx
+      .select({ id: invites.id })
+      .from(invites)
+      .leftJoin(units, eq(units.id, invites.unitId))
+      .where(
+        and(
+          eq(invites.email, input.email),
+          isNull(invites.usedAt),
+          isNull(invites.revokedAt),
+          gt(invites.expiresAt, new Date()),
+          or(ne(invites.role, 'tenant'), not(inArray(units.buildingId, scopeIds(user)))),
+        ),
+      )
+      .limit(1);
+    if (elsewhere)
+      throw conflict(
+        'invite_pending',
+        'This person already has an invite waiting from someone else',
+      );
 
     // One live invite per unit and per email: a new invite replaces the old one.
     // Partial unique indexes back this up if two managers invite at the same moment.

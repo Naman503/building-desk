@@ -42,7 +42,11 @@ async function rows<T>(db: Db, query: SQL): Promise<T[]> {
 
 // Overview ------------------------------------------------------------------------------------
 
-export async function getOverview(db: Db, buildingId?: string): Promise<AdminOverview> {
+export async function getOverview(
+  db: Db,
+  buildingId?: string,
+  timeZone = 'UTC',
+): Promise<AdminOverview> {
   // Every request query below aliases the table as r.
   const inBuilding = buildingId ? sql`and r.building_id = ${buildingId}` : sql``;
   const since = sql`now() - make_interval(days => ${WINDOW_DAYS})`;
@@ -84,16 +88,20 @@ export async function getOverview(db: Db, buildingId?: string): Promise<AdminOve
       ),
       rows<{ week: string; reported: number; fixed: number; fix: number | null }>(
         db,
-        sql`select w::date::text as week,
+        // Weeks start on Monday at midnight in the viewer's time zone.
+        sql`select lw::date::text as week,
           (select count(*)::int from maintenance_requests r
-            where r.created_at >= w and r.created_at < w + interval '1 week' ${inBuilding}) as reported,
+            where r.created_at >= w.s and r.created_at < w.e ${inBuilding}) as reported,
           (select count(*)::int from maintenance_requests r
-            where r.resolved_at >= w and r.resolved_at < w + interval '1 week' ${inBuilding}) as fixed,
+            where r.resolved_at >= w.s and r.resolved_at < w.e ${inBuilding}) as fixed,
           (select ${median(fixHours)} from maintenance_requests r
-            where r.resolved_at >= w and r.resolved_at < w + interval '1 week' ${inBuilding}) as fix
-        from generate_series(date_trunc('week', now()) - make_interval(weeks => ${WEEKS - 1}),
-                             date_trunc('week', now()), interval '1 week') as w
-        order by w`,
+            where r.resolved_at >= w.s and r.resolved_at < w.e ${inBuilding}) as fix
+        from generate_series(
+            date_trunc('week', now() at time zone ${timeZone}) - make_interval(weeks => ${WEEKS - 1}::int),
+            date_trunc('week', now() at time zone ${timeZone}), interval '1 week') as lw
+          cross join lateral (select lw at time zone ${timeZone} as s,
+                                     (lw + interval '1 week') at time zone ${timeZone} as e) w
+        order by lw`,
       ),
       rows<{ a: number; b: number; c: number; d: number }>(
         db,
@@ -235,6 +243,7 @@ type PersonRow = {
   role: Role;
   status: 'active' | 'disabled';
   buildings: string[] | null;
+  building_ids: string[] | null;
   unit: string | null;
   joined_at: Date;
   last_seen_at: Date | null;
@@ -251,6 +260,7 @@ const personColumns = sql`u.id, u.name, u.email::text as email, u.phone, u.role,
     select b.name from staff_buildings sb join buildings b on b.id = sb.building_id
       where sb.user_id = u.id
     order by 1) as buildings,
+  array(select sb.building_id from staff_buildings sb where sb.user_id = u.id) as building_ids,
   (select un.label from tenancies t join units un on un.id = t.unit_id
     where t.user_id = u.id and t.active limit 1) as unit,
   u.created_at as joined_at,
@@ -278,6 +288,7 @@ const toPerson = (admin: AuthUser, r: PersonRow): Person => ({
   role: r.role,
   status: r.status,
   buildings: r.buildings ?? [],
+  buildingIds: r.building_ids ?? [],
   unit: r.unit,
   joinedAt: new Date(r.joined_at).toISOString(),
   lastSeenAt: r.last_seen_at ? new Date(r.last_seen_at).toISOString() : null,
@@ -327,7 +338,7 @@ export async function listPeople(
   };
 }
 
-async function getPerson(db: Db, admin: AuthUser, id: string) {
+export async function getPerson(db: Db, admin: AuthUser, id: string) {
   const [row] = await rows<PersonRow>(
     db,
     sql`select ${personColumns} from users u where u.id = ${id}`,
@@ -457,6 +468,9 @@ function activityDetail(r: ActivityRow): string | null {
       return d.provider ? `${d.provider} · ${d.model ?? ''}` : 'off';
     case 'tenant_invited':
       return text(d.unit);
+    case 'staff_invited':
+    case 'staff_buildings_changed':
+      return text(d.place);
     default:
       return null;
   }

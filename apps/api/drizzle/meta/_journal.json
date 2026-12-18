@@ -99,6 +99,13 @@
       "when": 1797590518963,
       "tag": "0013_request_events_created_idx",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797591159256,
+      "tag": "0014_staff_invites_preferences",
+      "breakpoints": true
     }
   ]
 }
