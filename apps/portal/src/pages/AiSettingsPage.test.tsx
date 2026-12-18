@@ -85,7 +85,7 @@ describe('AiSettingsPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Test connection' }));
     expect(await screen.findByText(/Answered in 0.8 s: Ceiling leak/)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('checkbox', { name: /Staff helpers/ }));
+    fireEvent.click(screen.getByRole('switch', { name: /Staff helpers/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Save settings' }));
     await waitFor(() =>
       expect(fetchMock).toHaveBeenCalledWith(
@@ -100,6 +100,37 @@ describe('AiSettingsPage', () => {
       features: { triage: true, duplicates: true, helpers: false },
     });
     expect(await screen.findByText(/Last changed by Asha Rao/)).toBeInTheDocument();
+  });
+
+  it('lists what is unsaved and puts it back on Discard', async () => {
+    fetchMock.mockResolvedValue(json(200, settings));
+    renderPage();
+    fireEvent.click(await screen.findByRole('radio', { name: /Anthropic/ }));
+    fireEvent.click(screen.getByRole('switch', { name: /Duplicate check/ }));
+    expect(screen.getByText('Unsaved: provider, duplicate check')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    expect(screen.getByRole('radio', { name: /Off/ })).toBeChecked();
+    expect(screen.getByRole('switch', { name: /Duplicate check/ })).toBeChecked();
+    expect(screen.getByRole('button', { name: 'Save settings' })).toBeDisabled();
+  });
+
+  it('sums the week into a status line', async () => {
+    fetchMock.mockResolvedValue(
+      json(200, {
+        ...settings,
+        provider: 'local',
+        model: 'llama3.2',
+        usage: [
+          { feature: 'triage', calls: 3, failed: 1, avgMs: 1000 },
+          { feature: 'helpers', calls: 1, failed: 0, avgMs: 5000 },
+        ],
+      }),
+    );
+    renderPage();
+    expect(await screen.findByText('On · Local model')).toBeInTheDocument();
+    expect(screen.getByText('1 failed, fell back to rules')).toBeInTheDocument();
+    expect(screen.getByText('2.0 s')).toBeInTheDocument();
+    expect(screen.getByRole('table', { name: 'AI calls in the last 7 days' })).toBeInTheDocument();
   });
 
   it('shows a failed test without saving anything', async () => {
